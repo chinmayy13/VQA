@@ -1,0 +1,104 @@
+[
+  {
+    "image": "cat.png",
+    "type": "object",
+    "question": "what animal is this?",
+    "answers": [
+      "cat",
+      "kitten"
+    ]
+  },
+  {
+    "image": "cat.png",
+    "type": "color",
+    "question": "what color are the eyes?",
+    "answers": [
+      "green",
+      "yellow",
+      "yellow and green",
+      "green and yellow"
+    ]
+  },
+  {
+    "image": "cat.png",
+    "type": "yes/no",
+    "question": "is there a dog?",
+    "answers": [
+      "no"
+    ]
+  },
+  {
+    "image": "cat.png",
+    "type": "count",
+    "question": "how many eyes can you see?",
+    "answers": [
+      "2"
+    ]
+  },
+  {
+    "image": "coffee.png",
+    "type": "object",
+    "question": "what is in the cup?",
+    "answers": [
+      "coffee",
+      "espresso"
+    ]
+  },
+  {
+    "image": "coffee.png",
+    "type": "color",
+    "question": "what color is the saucer?",
+    "answers": [
+      "red"
+    ]
+  },
+  {
+    "image": "coffee.png",
+    "type": "yes/no",
+    "question": "is there a spoon?",
+    "answers": [
+      "yes"
+    ]
+  },
+  {
+    "image": "coffee.png",
+    "type": "count",
+    "question": "how many cups are there?",
+    "answers": [
+      "1"
+    ]
+  },
+  {
+    "image": "rocket.jpg",
+    "type": "object",
+    "question": "what is in the middle of the picture?",
+    "answers": [
+      "rocket"
+    ]
+  },
+  {
+    "image": "rocket.jpg",
+    "type": "color",
+    "question": "what color is the sky?",
+    "answers": [
+      "blue",
+      "dark blue"
+    ]
+  },
+  {
+    "image": "rocket.jpg",
+    "type": "yes/no",
+    "question": "are the lights on?",
+    "answers": [
+      "yes"
+    ]
+  },
+  {
+    "image": "rocket.jpg",
+    "type": "yes/no",
+    "question": "are there any people?",
+    "answers": [
+      "no"
+    ]
+  }
+]
