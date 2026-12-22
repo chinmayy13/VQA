@@ -1,4 +1,4 @@
-# 🤖 Visual Question Answering (VQA) with Deep Learning
+# Visual Question Answering (VQA) with Deep Learning
 
 Ask a question about an image and get an answer, plus a check on whether the answer came from the image or was a guess.
 
@@ -6,18 +6,18 @@ The project uses **BLIP** (Bootstrapping Language-Image Pre-training), a vision-
 
 ![The web app answering a question about a photo](docs/app.jpg)
 
-## Why the check matters
+## The guess check
 
-VQA models often answer from habit. Asked "how many eyes can you see?", a model can say "2" without looking, because the answer is usually 2. The answer alone does not tell you which happened.
+VQA models often answer from habit. Shown a blank gray picture and asked "how many eyes can you see?", the BLIP model used here says "2". Shown the sample photo of a cat, it also says "2", so the answer alone does not tell you whether it looked.
 
-This project tests it by asking again in two ways:
+The guess check asks again in two ways:
 
 1. **Without the image.** The model gets a plain gray picture. If the same answer is still about as likely, the photo did not matter.
 2. **In other words.** "Is there a spoon?" becomes "can you see a spoon?". If the answer changes, it was not stable.
 
 | Verdict | Meaning |
 |---|---|
-| `grounded` | The image raised the answer's probability, and rewording kept the answer |
+| `grounded` | The image raised the answer's probability, and rewording did not change the answer |
 | `shaky` | Low confidence, or a different answer after rewording |
 | `guess` | About as likely without the image |
 
@@ -27,7 +27,7 @@ This project tests it by asking again in two ways:
 - Check whether an answer is a guess
 - See which part of the image the answer depended on
 - Ask the same question about two images
-- Write a shareable HTML report, where each answer picks the next question
+- Write an HTML report on an image, with follow-up questions based on earlier answers
 - Use it from the command line, a web app or Python
 - Measure accuracy on your own questions, with and without the image
 
@@ -104,12 +104,9 @@ Measured with `Salesforce/blip-vqa-base`. "Without the image" is the score from 
 | Drawn scenes: yes/no | 40 | 82% | 50% |
 | Drawn scenes: count | 20 | 5% | 15% |
 
-The photo set is small and easy, so treat it as a check that everything works. The drawn scenes are colored shapes on a plain background, unlike the photos BLIP was trained on. They show where it breaks:
+The photo set is small and easy, so treat it as a check that everything works. The drawn scenes are colored shapes on a plain background, unlike the photos BLIP was trained on. The model counted correctly in only 1 of 20 scenes. It also says "yes" too easily: it found all 20 shapes that were there, but said "yes" to 7 of 20 that were not.
 
-- **It cannot count these shapes.** It got 1 of 20 right.
-- **It says "yes" too easily.** It found every shape that was there (20 of 20), but also said "yes" to 7 of 20 that were not.
-
-Did the verdicts help? On the drawn scenes:
+Accuracy by verdict, on the drawn scenes:
 
 | Verdict | Questions | Accuracy |
 |---|---:|---:|
@@ -117,7 +114,7 @@ Did the verdicts help? On the drawn scenes:
 | `guess` | 3 | 100% |
 | `shaky` | 19 | 0% |
 
-Every `shaky` answer was wrong. All 19 were counting questions, so this shows the check catching one kind of failure, not every kind. The 7 false "yes" answers were all marked `grounded`.
+Every `shaky` answer was wrong, but all 19 were counting questions, so this only shows that the check catches counting mistakes. It missed the 7 false "yes" answers and marked them all `grounded`.
 
 To repeat this:
 
@@ -146,7 +143,7 @@ To test your own images, write a `questions.json` in the same format as the one 
 vqa_demo.py          command line
 app.py               web app
 vqa/
-  backend.py         the only file that talks to BLIP
+  backend.py         the only file that uses BLIP
   engine.py          asking, checking, heatmaps
   images.py          loading files and URLs safely
   text.py            comparing answers, rewording questions
@@ -161,20 +158,20 @@ To use a different model, write a class with the three methods in `backend.py` (
 
 ## Limits
 
-- **Counting is unreliable**, as the results show.
-- **A `grounded` verdict does not mean correct.** It means the answer depended on the image. The model can look and still be wrong.
+- A `grounded` answer can still be wrong. The verdict only says that the answer depended on the image.
+- Counting is unreliable.
 - The verdict thresholds in `engine.py` are rules of thumb. The confidence is the model's own probability and is not calibrated.
 - Answers are a few words long, and questions should be in English.
-- Heatmaps are slow without a GPU, because they run the model 49 times.
-- The web app has no login. It listens only on your own computer unless you pass `--host 0.0.0.0`. It refuses URLs that point to private networks, but put it behind a proper gateway before opening it to the internet.
+- A heatmap runs the model 49 times. That took about 30 seconds on a 4-core CPU.
+- The web app has no login. It listens only on your own computer unless you pass `--host 0.0.0.0`. It refuses URLs that point to private networks, but put it behind a server that handles logins before opening it to the internet.
 
 ## Ideas for next steps
 
-- **Fine-tune on one subject**, such as product photos or plant diseases, and use `evaluate.py` to show the change
-- **Use the verdict to abstain**: answer "I don't know" for `shaky` and `guess`, and measure how accuracy rises as fewer questions are answered
-- **Add an object detector for counting**, and send "how many" questions to it
-- **Voice in and out**, for people with low vision. The check matters most here, because the listener cannot see a wrong answer
-- **Search a photo folder by question**: "which of these have a dog?"
+- Fine-tune on one subject, such as product photos or plant diseases, and use `evaluate.py` to show the change
+- Answer "I don't know" for `shaky` and `guess`, and measure how accuracy changes as fewer questions are answered
+- Add an object detector for counting, and send "how many" questions to it
+- Add voice input and output for people with low vision. The guess check matters more there, because the listener cannot see that an answer is wrong
+- Search a photo folder by question, such as "which of these have a dog?"
 
 ## Development
 
@@ -184,7 +181,7 @@ pytest
 ruff check .
 ```
 
-The tests use a tiny untrained BLIP network and a simple stand-in, so they finish in seconds.
+The tests use a tiny untrained BLIP network and a simple stand-in, so they finish in under 20 seconds.
 
 ## Credits
 

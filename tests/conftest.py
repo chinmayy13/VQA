@@ -69,7 +69,7 @@ class ColorBackend:
     def table(self, share, question):
         if "how many" in question or "number of" in question:
             return {"2": 0.6, "two": 0.2, "3": 0.1}
-        if "what color?" in question:  # one wording of the colour question confuses it
+        if "what color?" in question:  # one wording of the color question confuses it
             return {"blue": 0.7, "red": 0.2}
         p = min(0.9, 0.05 + 10 * float(share))
         return {"red": p, "gray": 0.95 - p}

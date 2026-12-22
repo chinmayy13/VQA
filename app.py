@@ -84,7 +84,7 @@ def build(vqa: VQA) -> gr.Blocks:
         heat = vqa.heatmap(image, question, progress=lambda p: progress(p, "Covering regions"))
         if heat.localized:
             note = (
-                f"The coloured parts mattered most for **{heat.answer.text}**. Covering the "
+                f"The colored parts mattered most for **{heat.answer.text}**. Covering the "
                 f"strongest one lowers its probability by {heat.max_drop * 100:.0f} points."
             )
         else:
@@ -152,7 +152,9 @@ def build(vqa: VQA) -> gr.Blocks:
             with gr.Row():
                 first_result, second_result = gr.HTML(), gr.HTML()
         with gr.Tab("Report"):
-            gr.Markdown("Asks up to 11 questions about the image. Each answer picks the next.")
+            gr.Markdown(
+                "Asks up to 11 questions about the image, with follow-ups based on earlier answers."
+            )
             subject = gr.Image(type="pil", label="Image", height=300)
             report_button = gr.Button("Write the report", variant="primary")
             table = gr.Dataframe(

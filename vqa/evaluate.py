@@ -4,7 +4,7 @@
 
 The file is a list of {"image", "question", "answers", "type"}. Image paths are
 relative to the file. An answer counts as right if it matches any listed answer
-after normalisation.
+after normalization.
 """
 
 from __future__ import annotations

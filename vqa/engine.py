@@ -14,15 +14,15 @@ from PIL import Image
 
 from .text import clean_question, normalize, paraphrase
 
-GRAY = (123, 117, 104)  # mean colour of the model's training images, so "nothing to see"
+GRAY = (123, 117, 104)  # mean color of the model's training images, so "nothing to see"
 
 # Rules of thumb for Check.verdict, not calibrated values. See "Limits" in the README.
 MIN_LIFT = 0.15
 MIN_CONFIDENCE = 0.35
 # Below this drop in probability, no single region of the image explains the answer.
 MIN_DROP = 0.10
-# Each cover is this many grid squares wide. One square hides only part of most objects,
-# and the model still recognises them; three found objects that one or two missed.
+# Each cover is this many grid squares wide. On coffee.png, three squares found both the
+# spoon and the coffee, two found only the spoon, and one found neither.
 COVER = 3
 
 
@@ -78,7 +78,10 @@ class Check:
         if self.verdict == "guess":
             return "Without the image, this answer is about as likely."
         if self.verdict == "grounded":
-            return "The image made this answer more likely, and rewording the question kept it."
+            return (
+                "The image made this answer more likely, "
+                "and rewording the question did not change it."
+            )
         changed = [a for _, a, ok in self.rephrased if not ok]
         if changed:
             return f"Reworded, the same question got: {', '.join(changed)}."
@@ -102,7 +105,7 @@ class Heatmap:
     """How far the answer's probability falls when each part of the image is covered."""
 
     answer: Answer
-    # Drop for the cover centred on each square; negative where covering helped.
+    # Drop for the cover centered on each square; negative where covering helped.
     drops: np.ndarray
     overlay: Image.Image
 
@@ -224,11 +227,11 @@ class VQA:
 
 
 def _overlay(image: Image.Image, drops: np.ndarray) -> Image.Image:
-    """Keep the important regions in colour and fade the rest to dark gray."""
+    """Keep the important regions in color and fade the rest to dark gray."""
     if drops.max() < MIN_DROP:
         return image.copy()
     # Several covers hide each square. Averaging them puts the highlight on the object
-    # itself; the single strongest cover is often centred to one side of it.
+    # itself; the single strongest cover is often centered to one side of it.
     reach = (COVER - 1) // 2
     rows, cols = drops.shape
     shared = np.array(

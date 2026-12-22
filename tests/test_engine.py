@@ -51,7 +51,7 @@ def test_heatmap_finds_the_region(vqa, corner):
     assert heat.drops[0, 0] == pytest.approx(heat.max_drop)
     assert abs(heat.drops[3:, :]).max() == abs(heat.drops[:, 3:]).max() == pytest.approx(0)
     assert seen[-1] == 1
-    # Kept in colour where it mattered, faded elsewhere.
+    # Kept in color where it mattered, faded elsewhere.
     assert heat.overlay.getpixel((20, 20))[0] > 200
     assert max(heat.overlay.getpixel((260, 260))) < 110
 

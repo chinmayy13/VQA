@@ -1,4 +1,4 @@
-"""Look around an image by asking a tree of questions, where each answer picks the next one."""
+"""Describe an image by asking questions, with follow-ups that depend on earlier answers."""
 
 from __future__ import annotations
 

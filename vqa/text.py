@@ -1,4 +1,4 @@
-"""Text helpers: answer normalisation and question paraphrasing."""
+"""Text helpers: answer normalization and question paraphrasing."""
 
 from __future__ import annotations
 
