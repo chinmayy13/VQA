@@ -7,11 +7,14 @@ score(embeds, question, answers)   log-probability of each answer for each image
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import torch
 from PIL import Image
 from transformers import BlipForQuestionAnswering, BlipProcessor
 
 DEFAULT_MODEL = "Salesforce/blip-vqa-base"
+ADAPTER = Path(__file__).parent.parent / "adapters" / "blip-count-exists"
 MAX_QUESTION_TOKENS = 64
 
 
@@ -26,18 +29,27 @@ def pick_device(name: str = "auto") -> str:
 
 
 class BlipBackend:
-    def __init__(self, model, processor, device: str = "auto"):
+    def __init__(self, model, processor, device: str = "auto", adapter: str | None = None):
+        self.adapter = adapter
         self.device = pick_device(device)
         self.model = model.to(self.device).eval()
         self.processor = processor
 
     @classmethod
-    def load(cls, name: str = DEFAULT_MODEL, device: str = "auto") -> BlipBackend:
-        return cls(
-            BlipForQuestionAnswering.from_pretrained(name),
-            BlipProcessor.from_pretrained(name),
-            device,
-        )
+    def load(
+        cls, name: str | None = None, device: str = "auto", adapter: str | None = "auto"
+    ) -> BlipBackend:
+        """``adapter`` is a folder, None for the original model, or "auto"."""
+        if adapter == "auto":
+            # The adapter in this project only fits the default model.
+            adapter = str(ADAPTER) if name is None and ADAPTER.is_dir() else None
+        name = name or DEFAULT_MODEL
+        model = BlipForQuestionAnswering.from_pretrained(name)
+        if adapter:
+            from peft import PeftModel
+
+            model = PeftModel.from_pretrained(model, adapter).merge_and_unload()
+        return cls(model, BlipProcessor.from_pretrained(name), device, adapter)
 
     @torch.inference_mode()
     def encode(self, images: list[Image.Image]) -> torch.Tensor:

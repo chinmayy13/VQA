@@ -89,6 +89,13 @@ def test_bad_files(tmp_path):
         load_image(tmp_path / "cut.png")
 
 
+def test_iphone_photos_open(tmp_path):
+    Image.new("RGB", (64, 48), "red").save(tmp_path / "photo.heic", quality=90)
+    image = load_image(tmp_path / "photo.heic")
+    assert image.size == (64, 48)
+    assert image.getpixel((30, 20))[0] > 200
+
+
 def test_transparent_becomes_white_and_large_is_reduced():
     assert load_image(Image.new("RGBA", (4, 4), (0, 0, 0, 0))).getpixel((0, 0)) == (255,) * 3
     assert load_image(Image.new("RGB", (3000, 1500))).size == (1024, 512)

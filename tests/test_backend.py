@@ -48,6 +48,6 @@ def test_full_pipeline_runs_on_a_real_blip_network(tiny_backend, pictures):
     check = vqa.check(pictures[0], "What color is the cat")
     assert check.answer.candidates
     assert 0 <= check.answer.confidence <= 1
-    heat = vqa.heatmap(pictures[0], "what color is the cat?", grid=3, batch_size=4)
+    heat = vqa.heatmap(pictures[0], "what color is the cat?", grid=3)
     assert heat.drops.shape == (3, 3)
     assert heat.overlay.size == pictures[0].size

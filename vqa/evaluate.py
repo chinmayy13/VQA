@@ -87,13 +87,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Measure VQA accuracy.")
     parser.add_argument("questions", type=Path)
     parser.add_argument("--model")
+    parser.add_argument("--original", action="store_true", help="skip the fine-tuned adapter")
     parser.add_argument("--device", default="auto")
     parser.add_argument("--json", type=Path, help="also write every prediction to this file")
     args = parser.parse_args()
     try:
         if not args.questions.is_file():
             raise ValueError(f"No such file: {args.questions}")
-        result = evaluate(VQA.load(args.model, args.device), args.questions)
+        adapter = None if args.original else "auto"
+        result = evaluate(VQA.load(args.model, args.device, adapter), args.questions)
     except (ImageError, ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

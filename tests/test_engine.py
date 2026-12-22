@@ -45,12 +45,10 @@ def test_a_changed_answer_after_rewording_is_shaky(vqa, corner):
 
 
 def test_heatmap_finds_the_region(vqa, corner):
-    seen = []
-    heat = vqa.heatmap(corner, "which color is in the corner?", grid=7, progress=seen.append)
+    heat = vqa.heatmap(corner, "which color is in the corner?", grid=7)
     assert heat.localized
     assert heat.drops[0, 0] == pytest.approx(heat.max_drop)
     assert abs(heat.drops[3:, :]).max() == abs(heat.drops[:, 3:]).max() == pytest.approx(0)
-    assert seen[-1] == 1
     # Kept in color where it mattered, faded elsewhere.
     assert heat.overlay.getpixel((20, 20))[0] > 200
     assert max(heat.overlay.getpixel((260, 260))) < 110

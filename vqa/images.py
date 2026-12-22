@@ -11,12 +11,14 @@ from urllib.request import getproxies, proxy_bypass
 
 import requests
 from PIL import Image, ImageOps, UnidentifiedImageError
+from pillow_heif import register_heif_opener
 
 MAX_BYTES = 20 * 1024 * 1024
 MAX_PIXELS = 50_000_000
 MAX_SIDE = 1024  # BLIP sees 384x384, so nothing is lost and later steps get faster
 MAX_REDIRECTS = 5
 TIMEOUT = (5, 20)
+register_heif_opener()  # iPhone photos
 _HEADERS = {"User-Agent": "vqa-project/1.0"}
 
 
@@ -36,16 +38,17 @@ def load_image(source: str | Path | Image.Image, *, allow_private: bool = True) 
     if not text:
         raise ImageError("No image given.")
     if text.lower().startswith(("http://", "https://")):
-        return _decode(_download(text, allow_private), text)
+        return read_image(_download(text, allow_private), text)
     path = Path(text).expanduser()
     if not path.is_file():
         raise ImageError(f"No such image file: {text}")
     if path.stat().st_size > MAX_BYTES:
         raise ImageError(f"The image is larger than {MAX_BYTES // 2**20} MB.")
-    return _decode(path.read_bytes(), text)
+    return read_image(path.read_bytes(), text)
 
 
-def _decode(data: bytes, name: str) -> Image.Image:
+def read_image(data: bytes, name: str = "the uploaded file") -> Image.Image:
+    """Decode an image file that is already in memory."""
     try:
         return _prepare(Image.open(io.BytesIO(data)))
     except ImageError:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import io
+from collections.abc import Generator, Iterator
 from dataclasses import dataclass
 from html import escape
 
@@ -19,32 +20,34 @@ class Finding:
     check: Check
 
 
-def inspect(vqa: VQA, image: Image.Image) -> list[Finding]:
+def explore(vqa: VQA, image: Image.Image) -> Iterator[Finding]:
     """Ask about the subject, people and place, following up only where it makes sense."""
-    findings: list[Finding] = []
 
-    def ask(topic: str, question: str) -> str:
+    def ask(topic: str, question: str) -> Generator[Finding, None, str]:
         check = vqa.check(image, question)
-        findings.append(Finding(topic, check))
+        yield Finding(topic, check)
         # A guess must not steer the follow-up questions.
         return "" if check.verdict == "guess" else normalize(check.answer.text)
 
-    subject = ask("Subject", "what is the main object in the picture?")
+    subject = yield from ask("Subject", "what is the main object in the picture?")
     if subject and subject not in ("yes", "no"):
-        ask("Subject", f"what color is the {subject}?")
-        ask("Subject", f"where is the {subject}?")
-    if ask("Living things", "are there any people?") == "yes":
-        ask("Living things", "how many people are there?")
-        ask("Living things", "what are the people doing?")
-    if ask("Living things", "is there an animal?") == "yes":
-        ask("Living things", "what animal is it?")
-    place = ask("Place", "is this indoors or outdoors?")
+        yield from ask("Subject", f"what color is the {subject}?")
+        yield from ask("Subject", f"where is the {subject}?")
+    if (yield from ask("Living things", "are there any people?")) == "yes":
+        yield from ask("Living things", "how many people are there?")
+        yield from ask("Living things", "what are the people doing?")
+    if (yield from ask("Living things", "is there an animal?")) == "yes":
+        yield from ask("Living things", "what animal is it?")
+    place = yield from ask("Place", "is this indoors or outdoors?")
     if "outdoor" in place or place == "outside":
-        ask("Place", "is it day or night?")
-        ask("Place", "how is the weather?")
+        yield from ask("Place", "is it day or night?")
+        yield from ask("Place", "how is the weather?")
     elif "indoor" in place or place == "inside":
-        ask("Place", "what room is this?")
-    return findings
+        yield from ask("Place", "what room is this?")
+
+
+def inspect(vqa: VQA, image: Image.Image) -> list[Finding]:
+    return list(explore(vqa, image))
 
 
 _STYLE = """

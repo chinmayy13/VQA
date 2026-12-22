@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import threading
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
 
 import numpy as np
@@ -24,6 +24,7 @@ MIN_DROP = 0.10
 # Each cover is this many grid squares wide. On coffee.png, three squares found both the
 # spoon and the coffee, two found only the spoon, and one found neither.
 COVER = 3
+GRID = 7
 
 
 @dataclass
@@ -107,7 +108,7 @@ class Heatmap:
     answer: Answer
     # Drop for the cover centered on each square; negative where covering helped.
     drops: np.ndarray
-    overlay: Image.Image
+    image: Image.Image
 
     @property
     def max_drop(self) -> float:
@@ -116,6 +117,40 @@ class Heatmap:
     @property
     def localized(self) -> bool:
         return self.max_drop >= MIN_DROP
+
+    @property
+    def focus(self) -> np.ndarray:
+        """Importance of each square from 0 to 1.
+
+        Several covers hide each square. Averaging them puts the highlight on the object
+        itself; the single strongest cover is often centered to one side of it.
+        """
+        if not self.localized:
+            return np.zeros_like(self.drops)
+        reach = (COVER - 1) // 2
+        rows, cols = self.drops.shape
+        shared = np.array(
+            [
+                [
+                    self.drops[
+                        max(r - reach, 0) : r + reach + 1, max(c - reach, 0) : c + reach + 1
+                    ].mean()
+                    for c in range(cols)
+                ]
+                for r in range(rows)
+            ]
+        )
+        return np.clip(shared / max(float(shared.max()), 1e-6), 0, 1)
+
+    @property
+    def overlay(self) -> Image.Image:
+        """Keep the important regions in color and fade the rest to dark gray."""
+        if not self.localized:
+            return self.image.copy()
+        heat = Image.fromarray((self.focus * 255).astype(np.uint8))
+        heat = heat.resize(self.image.size, Image.Resampling.BICUBIC)
+        faded = self.image.convert("L").point(lambda v: int(v * 0.35)).convert("RGB")
+        return Image.composite(self.image, faded, heat)
 
 
 class VQA:
@@ -126,18 +161,26 @@ class VQA:
         self._blank = Image.new("RGB", (384, 384), GRAY)
 
     @classmethod
-    def load(cls, model: str | None = None, device: str = "auto") -> VQA:
-        from .backend import DEFAULT_MODEL, BlipBackend
+    def load(
+        cls, model: str | None = None, device: str = "auto", adapter: str | None = "auto"
+    ) -> VQA:
+        """Load BLIP. With "auto", the fine-tuned adapter is used with the default model."""
+        from .backend import BlipBackend
 
-        return cls(BlipBackend.load(model or DEFAULT_MODEL, device))
+        return cls(BlipBackend.load(model, device, adapter))
 
     def ask(self, image: Image.Image, question: str, top_k: int = 5) -> Answer:
         question = clean_question(question)
         return self._ask(self._embed(image), question, top_k)
 
-    def check(self, image: Image.Image, question: str, top_k: int = 5) -> Check:
-        """Answer, then ask the same thing on a gray picture and in two other wordings."""
-        answer = self.ask(image, question, top_k)
+    def check(
+        self, image: Image.Image, question: str, top_k: int = 5, answer: Answer | None = None
+    ) -> Check:
+        """Answer, then ask the same thing on a gray picture and in two other wordings.
+
+        Pass ``answer`` if the question was already asked, to save time.
+        """
+        answer = answer or self.ask(image, question, top_k)
         blank = self._embed(self._blank)
         blind = self._ask(blank, answer.question, top_k)
         rephrased = []
@@ -151,18 +194,15 @@ class VQA:
             rephrased=rephrased,
         )
 
-    def heatmap(
-        self,
-        image: Image.Image,
-        question: str,
-        grid: int = 7,
-        batch_size: int = 8,
-        progress: Callable[[float], None] | None = None,
-    ) -> Heatmap:
-        """Cover the area around each grid square and measure what that does to the answer."""
+    def scan(
+        self, image: Image.Image, answer: Answer, grid: int = GRID, batch_size: int = 8
+    ) -> Iterator[list[float]]:
+        """Cover the area around each grid square and yield how far that lowers the answer.
+
+        Squares go row by row. Each step yields the drops for the next few of them.
+        """
         if not 2 <= grid <= 16:
             raise ValueError("grid must be between 2 and 16.")
-        answer = self.ask(image, question)
         width, height = image.width / grid, image.height / grid
         reach = (COVER - 1) // 2  # squares covered on each side of the middle one
         boxes = [
@@ -175,18 +215,20 @@ class VQA:
             for r in range(grid)
             for c in range(grid)
         ]
-        scores: list[float] = []
         for start in range(0, len(boxes), batch_size):
             batch = []
             for box in boxes[start : start + batch_size]:
                 covered = image.copy()
                 covered.paste(GRAY, box)
                 batch.append(covered)
-            scores += self._probability(self.backend.encode(batch), answer)
-            if progress:
-                progress(len(scores) / len(boxes))
-        drops = answer.confidence - np.array(scores).reshape(grid, grid)
-        return Heatmap(answer, drops, _overlay(image, drops))
+            scores = self._probability(self.backend.encode(batch), answer)
+            yield [answer.confidence - score for score in scores]
+
+    def heatmap(self, image: Image.Image, question: str, grid: int = GRID) -> Heatmap:
+        """Find the part of the image that the answer depended on."""
+        answer = self.ask(image, question)
+        drops = [drop for step in self.scan(image, answer, grid) for drop in step]
+        return Heatmap(answer, np.array(drops).reshape(grid, grid), image)
 
     def _embed(self, image: Image.Image) -> torch.Tensor:
         """Encode an image, or reuse the encoding if it was seen recently."""
@@ -224,27 +266,3 @@ class VQA:
         if not variants:
             return [0.0] * len(embeds)
         return self.backend.score(embeds, answer.question, variants).exp().sum(-1).tolist()
-
-
-def _overlay(image: Image.Image, drops: np.ndarray) -> Image.Image:
-    """Keep the important regions in color and fade the rest to dark gray."""
-    if drops.max() < MIN_DROP:
-        return image.copy()
-    # Several covers hide each square. Averaging them puts the highlight on the object
-    # itself; the single strongest cover is often centered to one side of it.
-    reach = (COVER - 1) // 2
-    rows, cols = drops.shape
-    shared = np.array(
-        [
-            [
-                drops[max(r - reach, 0) : r + reach + 1, max(c - reach, 0) : c + reach + 1].mean()
-                for c in range(cols)
-            ]
-            for r in range(rows)
-        ]
-    )
-    heat = np.clip(shared / max(float(shared.max()), 1e-6), 0, 1)
-    heat = Image.fromarray((heat * 255).astype(np.uint8))
-    heat = heat.resize(image.size, Image.Resampling.BICUBIC)
-    faded = image.convert("L").point(lambda v: int(v * 0.35)).convert("RGB")
-    return Image.composite(image, faded, heat)

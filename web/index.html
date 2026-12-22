@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Eyewitness: ask a photo a question</title>
+  <meta name="description" content="Ask a question about a photo, and see whether the answer came from the photo or was a guess.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body class="app" data-photos="0">
+  <header class="bar">
+    <a class="brand" href="/">Eyewitness</a>
+    <p id="status" class="status" role="status"></p>
+    <a href="/how-it-works">How it works</a>
+  </header>
+
+  <main>
+    <section class="stage" aria-label="Photo">
+      <div class="welcome">
+        <figure class="example">
+          <div class="frame" data-view="found">
+            <img class="base" src="/samples/coffee.png" alt="A cup of coffee on a red saucer. Only the spoon is still in color.">
+            <img class="lit" src="/samples/coffee.png" alt="">
+            <div class="pin"><span class="marker">1</span></div>
+          </div>
+          <figcaption><span>“Is there a spoon?”</span> Yes. This is the part of the photo that decided it.</figcaption>
+        </figure>
+        <label class="drop">
+          <input type="file" id="file" accept="image/*,.heic,.heif">
+          <span class="drop-title mouse-only">Drop your photo here</span>
+          <span class="mouse-only">or click to choose one, or paste</span>
+          <span class="drop-title touch-only">Choose a photo</span>
+        </label>
+      </div>
+      <div class="slots" id="slots"></div>
+      <div class="tools" id="tools">
+        <button type="button" id="replace">New photo</button>
+        <button type="button" id="second">Add a second photo</button>
+        <button type="button" id="examine">Ask the basics for me</button>
+        <button type="button" id="save" disabled>Save report</button>
+      </div>
+    </section>
+
+    <section class="side" aria-label="Questions and answers">
+      <div class="intro" id="intro">
+        <h1>Ask a photo. See if it really looked.</h1>
+        <p>AI models often answer from habit. This one gets every question again without the photo,
+          so you can tell what it saw from what it guessed.</p>
+        <h2>Start with one of these</h2>
+        <ul class="samples" id="samples"></ul>
+        <form class="link" id="link">
+          <label for="url">Or use a link to an image</label>
+          <div class="field">
+            <input id="url" type="url" placeholder="https://" autocomplete="off" required>
+            <button>Open</button>
+          </div>
+        </form>
+      </div>
+      <ol class="thread" id="thread"></ol>
+      <form class="composer" id="composer">
+        <div class="ideas" id="ideas"></div>
+        <div class="field">
+          <label class="hidden" for="question">Your question</label>
+          <input id="question" maxlength="200" autocomplete="off" enterkeyhint="send"
+            placeholder="Ask about this photo">
+          <button class="primary">Ask</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <p class="toast" id="toast" role="alert" hidden></p>
+  <p class="hidden" id="spoken" aria-live="polite"></p>
+</body>
+</html>

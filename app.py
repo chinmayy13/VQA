@@ -1,194 +1,314 @@
-"""Web app: python app.py, then open http://127.0.0.1:7860"""
+"""The website: python app.py, then open http://127.0.0.1:7860"""
 
 from __future__ import annotations
 
 import argparse
-import tempfile
-from html import escape
+import io
+import json
+import secrets
+import threading
+import time
+from collections import OrderedDict
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 
-import gradio as gr
+import numpy as np
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from PIL import Image
+from pydantic import BaseModel, Field
 
 from vqa import VQA, ImageError, load_image
-from vqa.report import inspect, to_html
+from vqa.engine import GRID, Heatmap
+from vqa.images import MAX_BYTES, read_image
+from vqa.report import explore
 
-SAMPLES = Path(__file__).parent / "sample_images"
-VERDICTS = {  # verdict: (icon, label)
-    "grounded": ("✓", "Uses the image"),
-    "shaky": ("!", "Not sure"),
-    "guess": ("?", "Probably a guess"),
+ROOT = Path(__file__).parent
+MAX_PHOTOS = 64
+PHOTO_LIFETIME = 60 * 60
+MAX_JOBS = 8  # running or waiting; past this, visitors are told to try again
+
+HEADERS = {
+    # Everything the page needs comes from this server, so nothing else may load.
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+        "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self' https://huggingface.co"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
 }
-CSS = """
-.ans{padding:4px 2px}.ans h3{font-size:1.9rem;margin:0 0 .6rem;line-height:1.15}
-.ans .row{display:grid;grid-template-columns:minmax(90px,30%) 1fr 48px;gap:10px;
-align-items:center;margin:5px 0}
-.ans .track{height:10px;border-radius:4px;background:var(--border-color-primary)}
-.ans .fill{height:10px;border-radius:0 4px 4px 0;background:#2a78d6;min-width:2px}
-.ans .num{text-align:right;font-variant-numeric:tabular-nums}
-.ans .check{margin-top:14px;padding-top:12px;border-top:1px solid var(--border-color-primary)}
-.ans .icon{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;
-background:#666;color:#fff;font-weight:700;margin-right:6px}
-.ans .icon.grounded{background:#006c10}
-"""
 
 
-def answer_html(answer, check=None) -> str:
-    rows = "".join(
-        f'<div class="row"><span>{escape(c.text)}</span>'
-        f'<div class="track"><div class="fill" style="width:{c.probability:.1%}"></div></div>'
-        f'<span class="num">{c.probability:.0%}</span></div>'
-        for c in answer.candidates
+class OneAtATime:
+    """Lets several visitors share one model. Requests take turns between model calls."""
+
+    def __init__(self, backend):
+        self._backend = backend
+        self._lock = threading.Lock()
+
+    def __getattr__(self, name: str):
+        method = getattr(self._backend, name)
+        if name not in ("encode", "propose", "score"):
+            return method
+
+        def locked(*args, **kwargs):
+            with self._lock:
+                return method(*args, **kwargs)
+
+        return locked
+
+
+class Photos:
+    """Uploaded photos, in memory only. The oldest go first, and all go after an hour."""
+
+    def __init__(self):
+        self._items: OrderedDict[str, tuple[float, Image.Image]] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def add(self, image: Image.Image) -> str:
+        key = secrets.token_urlsafe(16)
+        with self._lock:
+            self._expire()
+            self._items[key] = (time.monotonic(), image)
+            while len(self._items) > MAX_PHOTOS:
+                self._items.popitem(last=False)
+        return key
+
+    def get(self, key: str) -> Image.Image:
+        with self._lock:
+            self._expire()
+            if key not in self._items:
+                raise HTTPException(404, "This photo is no longer on the server.")
+            return self._items[key][1]
+
+    def _expire(self) -> None:
+        oldest = time.monotonic() - PHOTO_LIFETIME
+        while self._items and next(iter(self._items.values()))[0] < oldest:
+            self._items.popitem(last=False)
+
+
+@dataclass
+class State:
+    """The model loads in the background so that the page can open straight away."""
+
+    vqa: VQA | None = None
+    error: str | None = None
+    tuned: bool = False
+    photos: Photos = field(default_factory=Photos)
+    jobs: threading.BoundedSemaphore = field(
+        default_factory=lambda: threading.BoundedSemaphore(MAX_JOBS)
     )
-    html = f'<div class="ans"><h3>{escape(answer.text)}</h3>{rows}'
-    if check:
-        icon, label = VERDICTS[check.verdict]
-        html += (
-            f'<div class="check"><span class="icon {check.verdict}">{icon}</span><b>{label}.</b> '
-            f"{escape(check.explanation)}<br>With no image it says "
-            f"<b>{escape(check.blind_answer)}</b>. The image moved the probability of "
-            f"<b>{escape(answer.text)}</b> from {check.blind_probability:.0%} to "
-            f"{answer.confidence:.0%}.</div>"
-        )
-    return html + "</div>"
 
-
-def build(vqa: VQA) -> gr.Blocks:
-    def need(image, question=None):
-        if image is None:
-            raise gr.Error("Add an image first.")
-        if question is not None and not question.strip():
-            raise gr.Error("Type a question first.")
+    def load(self, loader: Callable[[], VQA]) -> None:
         try:
-            return load_image(image)
-        except ImageError as exc:
-            raise gr.Error(str(exc)) from exc
+            vqa = loader()
+            self.tuned = bool(getattr(vqa.backend, "adapter", None))
+            vqa.backend = OneAtATime(vqa.backend)
+            self.vqa = vqa
+        except Exception as exc:  # shown on the page, where the visitor is waiting
+            self.error = f"{type(exc).__name__}: {exc}"
+            raise
 
-    def fetch(url):
+
+class Question(BaseModel):
+    photo: str = Field(max_length=64)
+    question: str = Field(min_length=1, max_length=200)
+
+
+class PhotoOnly(BaseModel):
+    photo: str = Field(max_length=64)
+
+
+class Link(BaseModel):
+    url: str = Field(min_length=1, max_length=2000)
+
+
+def create_app(loader: Callable[[], VQA]) -> FastAPI:
+    app = FastAPI(title="Eyewitness", docs_url=None, redoc_url=None)
+    state = State()
+    app.state.eyewitness = state
+    threading.Thread(target=state.load, args=(loader,), daemon=True).start()
+
+    @app.middleware("http")
+    async def add_headers(request: Request, call_next):
+        response = await call_next(request)
+        for name, value in HEADERS.items():
+            response.headers.setdefault(name, value)
+        if not request.url.path.startswith(("/api/", "/fonts/")):
+            response.headers["Cache-Control"] = "no-cache"  # pick up a new version at once
+        return response
+
+    def stream(work: Callable[[VQA], Iterator[dict]]) -> StreamingResponse:
+        """Send one JSON object per line, as soon as each is ready."""
+        if state.vqa is None:
+            raise HTTPException(503, state.error or "The model is still loading.")
+        if not state.jobs.acquire(blocking=False):
+            raise HTTPException(503, "Too many people are asking right now. Try again shortly.")
+        vqa = state.vqa
+        # The slot is freed once, whether the work finishes, fails, or the visitor leaves.
+        release = OnlyOnce(state.jobs.release)
+
+        def lines():
+            try:
+                for event in work(vqa):
+                    yield json.dumps(event) + "\n"
+            except ValueError as exc:
+                yield json.dumps({"type": "error", "message": str(exc)}) + "\n"
+            except Exception:
+                yield json.dumps({"type": "error", "message": "The model failed."}) + "\n"
+                raise
+            finally:
+                release()
+
+        return Released(lines(), release)
+
+    @app.get("/api/status")
+    def status() -> dict:
+        ready = state.vqa is not None
+        return {
+            "ready": ready,
+            "error": state.error,
+            "tuned": state.tuned,
+            "device": state.vqa.backend.device if ready else None,
+            "grid": GRID,
+        }
+
+    def saved(image: Image.Image) -> dict:
+        return {"photo": state.photos.add(image), "width": image.width, "height": image.height}
+
+    @app.post("/api/photos")
+    async def upload(request: Request) -> dict:
+        data = bytearray()
+        async for chunk in request.stream():
+            data += chunk
+            if len(data) > MAX_BYTES:
+                raise HTTPException(413, f"The photo is larger than {MAX_BYTES // 2**20} MB.")
         try:
-            return load_image(url, allow_private=False)
+            return saved(await run_in_threadpool(read_image, bytes(data)))
         except ImageError as exc:
-            raise gr.Error(str(exc)) from exc
+            raise HTTPException(400, str(exc)) from exc
 
-    def ask(image, question, checked, history):
-        image = need(image, question)
-        check = vqa.check(image, question) if checked else None
-        answer = check.answer if check else vqa.ask(image, question)
-        verdict = VERDICTS[check.verdict][1] if check else ""
-        row = [answer.question, answer.text, f"{answer.confidence:.0%}", verdict]
-        history = [row, *history]
-        # The last two clear a heatmap that belongs to an earlier question.
-        return answer_html(answer, check), history, history, None, ""
+    @app.post("/api/photos/from-url")
+    def from_url(link: Link) -> dict:
+        if not link.url.strip().lower().startswith(("http://", "https://")):
+            raise HTTPException(400, "The link has to start with http:// or https://.")
+        try:
+            return saved(load_image(link.url, allow_private=False))
+        except ImageError as exc:
+            raise HTTPException(400, str(exc)) from exc
 
-    def heatmap(image, question, progress=gr.Progress()):  # noqa: B008 (Gradio's convention)
-        image = need(image, question)
-        heat = vqa.heatmap(image, question, progress=lambda p: progress(p, "Covering regions"))
-        if heat.localized:
-            note = (
-                f"The colored parts mattered most for **{heat.answer.text}**. Covering the "
-                f"strongest one lowers its probability by {heat.max_drop * 100:.0f} points."
-            )
-        else:
-            note = (
-                f"Covering any one part barely changes **{heat.answer.text}** "
-                f"(at most {max(heat.max_drop, 0) * 100:.0f} points), so nothing is highlighted."
-            )
-        return heat.overlay, note
-
-    def compare(first, second, question):
-        first, second = need(first, question), need(second, question)
-        return answer_html(vqa.ask(first, question)), answer_html(vqa.ask(second, question))
-
-    def report(image):
-        image = need(image)
-        findings = inspect(vqa, image)
-        table = [
-            [f.topic, f.check.answer.question, f.check.answer.text,
-             f"{f.check.answer.confidence:.0%}", VERDICTS[f.check.verdict][1]]
-            for f in findings
-        ]  # fmt: skip
-        path = Path(tempfile.mkdtemp()) / "image-report.html"
-        path.write_text(to_html(image, findings), encoding="utf-8")
-        return table, str(path)
-
-    # What one person sees must not depend on another's session, so history is a gr.State.
-    with gr.Blocks(title="Ask an image", analytics_enabled=False) as demo:
-        gr.Markdown("# Ask an image\nAsk about a picture, and see if the answer came from it.")
-        with gr.Tab("Ask"), gr.Row():
-            with gr.Column():
-                image = gr.Image(type="pil", label="Image", height=360)
-                with gr.Row():
-                    url = gr.Textbox(placeholder="or paste an image URL", show_label=False, scale=4)
-                    fetch_button = gr.Button("Load", scale=1, min_width=70)
-                question = gr.Textbox(label="Question", placeholder="what color is the cup?")
-                checked = gr.Checkbox(True, label="Check whether the answer is a guess")
-                with gr.Row():
-                    ask_button = gr.Button("Ask", variant="primary")
-                    heat_button = gr.Button("Show what mattered")
-                gr.Examples(
-                    [
-                        [str(SAMPLES / "cat.png"), "what color are the eyes?"],
-                        [str(SAMPLES / "coffee.png"), "is there a spoon?"],
-                        [str(SAMPLES / "rocket.jpg"), "is it day or night?"],
-                    ],
-                    [image, question],
-                )
-            with gr.Column():
-                result = gr.HTML(label="Answer")
-                heat_image = gr.Image(label="What mattered", height=320, interactive=False)
-                heat_note = gr.Markdown()
-                history = gr.State([])
-                log = gr.Dataframe(
-                    headers=["Question", "Answer", "Confidence", "Check"],
-                    label="Asked about this image",
-                    interactive=False,
-                    wrap=True,
-                )
-        with gr.Tab("Compare"):
-            with gr.Row():
-                first = gr.Image(type="pil", label="First image", height=300)
-                second = gr.Image(type="pil", label="Second image", height=300)
-            both = gr.Textbox(label="Question for both", placeholder="is it day or night?")
-            compare_button = gr.Button("Compare", variant="primary")
-            with gr.Row():
-                first_result, second_result = gr.HTML(), gr.HTML()
-        with gr.Tab("Report"):
-            gr.Markdown(
-                "Asks up to 11 questions about the image, with follow-ups based on earlier answers."
-            )
-            subject = gr.Image(type="pil", label="Image", height=300)
-            report_button = gr.Button("Write the report", variant="primary")
-            table = gr.Dataframe(
-                headers=["Topic", "Question", "Answer", "Confidence", "Check"],
-                interactive=False,
-                wrap=True,
-            )
-            download = gr.File(label="Report to download")
-
-        fetch_button.click(fetch, url, image)
-        url.submit(fetch, url, image)
-        ask_inputs = [image, question, checked, history]
-        ask_outputs = [result, history, log, heat_image, heat_note]
-        ask_button.click(ask, ask_inputs, ask_outputs)
-        question.submit(ask, ask_inputs, ask_outputs)
-        heat_button.click(heatmap, [image, question], [heat_image, heat_note])
-        # Old answers would be misleading next to a new image.
-        image.change(
-            lambda: ("", None, "", [], []), None, [result, heat_image, heat_note, history, log]
+    @app.get("/api/photos/{key}")
+    def photo(key: str) -> Response:
+        buffer = io.BytesIO()
+        state.photos.get(key).save(buffer, "JPEG", quality=92)
+        return Response(
+            buffer.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "private"}
         )
-        compare_button.click(compare, [first, second, both], [first_result, second_result])
-        report_button.click(report, subject, [table, download])
-    return demo
+
+    @app.post("/api/ask")
+    def ask(body: Question) -> StreamingResponse:
+        image = state.photos.get(body.photo)
+
+        def work(vqa: VQA):
+            # The answer is ready in about a third of the time that the check needs.
+            answer = vqa.ask(image, body.question)
+            yield {"type": "answer", **answer.to_dict()}
+            yield {"type": "check", **vqa.check(image, body.question, answer=answer).to_dict()}
+
+        return stream(work)
+
+    @app.post("/api/evidence")
+    def evidence(body: Question) -> StreamingResponse:
+        image = state.photos.get(body.photo)
+
+        def work(vqa: VQA):
+            answer = vqa.ask(image, body.question)
+            drops: list[float] = []
+            for step in vqa.scan(image, answer, batch_size=7):
+                drops += step
+                yield {"type": "step", "drops": step}
+            heat = Heatmap(answer, np.array(drops).reshape(GRID, GRID), image)
+            row, col = divmod(int(heat.focus.argmax()), GRID)
+            yield {
+                "type": "done",
+                "answer": answer.text,
+                "localized": heat.localized,
+                "max_drop": heat.max_drop,
+                "focus": heat.focus.round(3).flatten().tolist(),
+                "peak": [(col + 0.5) / GRID, (row + 0.5) / GRID],
+            }
+
+        return stream(work)
+
+    @app.post("/api/examine")
+    def examine(body: PhotoOnly) -> StreamingResponse:
+        image = state.photos.get(body.photo)
+
+        def work(vqa: VQA):
+            for finding in explore(vqa, image):
+                yield {
+                    "type": "finding",
+                    "topic": finding.topic,
+                    "answer": finding.check.answer.to_dict(),
+                    "check": finding.check.to_dict(),
+                }
+
+        return stream(work)
+
+    @app.get("/how-it-works")
+    def how_it_works() -> FileResponse:
+        return FileResponse(ROOT / "web" / "how-it-works.html")
+
+    app.mount("/samples", StaticFiles(directory=ROOT / "sample_images"))
+    app.mount("/", StaticFiles(directory=ROOT / "web", html=True))
+    return app
+
+
+class OnlyOnce:
+    def __init__(self, action: Callable[[], None]):
+        self._action, self._lock, self._done = action, threading.Lock(), False
+
+    def __call__(self) -> None:
+        with self._lock:
+            if self._done:
+                return
+            self._done = True
+        self._action()
+
+
+class Released(StreamingResponse):
+    """Frees the visitor's slot even if they leave before the first line is sent."""
+
+    def __init__(self, content: Iterator[str], release: OnlyOnce):
+        super().__init__(content, media_type="application/x-ndjson")
+        self.headers["Cache-Control"] = "no-store"
+        self.headers["X-Accel-Buffering"] = "no"  # stops nginx from holding lines back
+        self._release = release
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._release()
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run the web app.")
+    import uvicorn
+
+    parser = argparse.ArgumentParser(description="Run the website.")
     parser.add_argument("--host", default="127.0.0.1", help="0.0.0.0 allows other computers")
     parser.add_argument("--port", type=int, default=7860)
-    parser.add_argument("--model")
-    parser.add_argument("--device", default="auto")
+    parser.add_argument("--model", help="Hugging Face name or folder of a BLIP VQA model")
+    parser.add_argument("--original", action="store_true", help="skip the fine-tuned adapter")
+    parser.add_argument("--device", default="auto", help="auto, cpu, cuda or mps")
     args = parser.parse_args()
-    demo = build(VQA.load(args.model, args.device))
-    demo.launch(server_name=args.host, server_port=args.port, css=CSS)
+    adapter = None if args.original else "auto"
+    app = create_app(lambda: VQA.load(args.model, args.device, adapter))
+    print(f"Open http://127.0.0.1:{args.port} (the model loads in the background)")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":

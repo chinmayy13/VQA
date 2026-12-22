@@ -31,6 +31,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--top-k", type=int, default=3, help="answers to show (default 3)")
     parser.add_argument("--json", action="store_true", help="print JSON")
     parser.add_argument("--model", help="Hugging Face name or folder of a BLIP VQA model")
+    parser.add_argument("--original", action="store_true", help="skip the fine-tuned adapter")
     parser.add_argument("--device", default="auto", help="auto, cpu, cuda or mps")
     args = parser.parse_args(argv)
     if not args.image and (args.question or args.compare or args.heatmap or args.report):
@@ -83,7 +84,7 @@ def run(args: argparse.Namespace) -> None:
 
     images = [(name, load_image(name)) for name in (args.image, args.compare) if name]
     print("Loading the model (the first run downloads about 1.5 GB)...", file=sys.stderr)
-    vqa = VQA.load(args.model, args.device)
+    vqa = VQA.load(args.model, args.device, None if args.original else "auto")
 
     if not images:
         rows = [answer(vqa, load_image(SAMPLES / n), n, q, args) for n, q in DEMO]

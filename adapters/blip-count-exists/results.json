@@ -1,0 +1,62 @@
+{
+  "original": {
+    "count": {
+      "accuracy": 0.6993,
+      "questions": 572
+    },
+    "count, off by one allowed": {
+      "accuracy": 0.9143,
+      "questions": 572
+    },
+    "exists": {
+      "accuracy": 0.859,
+      "questions": 1000
+    },
+    "exists, answer is no": {
+      "accuracy": 0.8902,
+      "questions": 583
+    },
+    "exists, answer is yes": {
+      "accuracy": 0.8153,
+      "questions": 417
+    },
+    "general": {
+      "accuracy": 0.7725,
+      "questions": 400
+    },
+    "shapes": {
+      "accuracy": 0.6667,
+      "questions": 231
+    }
+  },
+  "fine-tuned": {
+    "count": {
+      "accuracy": 0.7395,
+      "questions": 572
+    },
+    "count, off by one allowed": {
+      "accuracy": 0.9318,
+      "questions": 572
+    },
+    "exists": {
+      "accuracy": 0.877,
+      "questions": 1000
+    },
+    "exists, answer is no": {
+      "accuracy": 0.8988,
+      "questions": 583
+    },
+    "exists, answer is yes": {
+      "accuracy": 0.8465,
+      "questions": 417
+    },
+    "general": {
+      "accuracy": 0.7825,
+      "questions": 400
+    },
+    "shapes": {
+      "accuracy": 0.9481,
+      "questions": 231
+    }
+  }
+}
