@@ -23,6 +23,7 @@
           <circle class="iris" cx="20" cy="20" r="5.200"/>
         </svg>
       </a>
+      <span class="room-name">Eyewitness</span>
       <nav class="home" id="sections" aria-label="Sections">
         <span class="ind"></span>
         <a href="#top">Start</a>
@@ -31,7 +32,6 @@
         <a href="#accuracy">Accuracy</a>
         <a href="#limits">Limits</a>
       </nav>
-      <span class="room room-name">Eyewitness</span>
       <span class="room status" id="room-status"></span>
       <button type="button" class="pill home" id="resume" hidden>Back to your photo</button>
       <button type="button" class="find" id="find">
@@ -45,14 +45,9 @@
   <main class="home" id="top">
     <section class="wrap hero" data-zone="top">
       <div class="hero-text">
-        <div class="chips">
-          <a class="chip status" id="status" href="#cover" role="status"><i class="dot"></i><span>Starting</span></a>
-          <span class="chip quiet">BLIP, fine-tuned for counting</span>
-        </div>
-        <p class="hi">Eyewitness</p>
-        <h1 data-rise>See whether an AI really looked at your photo</h1>
-        <p class="lede">AI models can answer from habit. This one is asked <b>every question again without the photo</b>,
-          so you can tell what it saw from what it guessed.</p>
+        <h1 data-rise>Ask about a photo and see if the AI is guessing</h1>
+        <p class="lede">Show this model a blank gray picture, ask what is in the cup, and it still says “coffee”.
+          So every question here is asked again without the photo.</p>
         <div class="start">
           <label class="btn" id="choose">
             <input class="hidden" type="file" id="file" accept="image/*,.heic,.heif">
@@ -62,6 +57,7 @@
           <button type="button" class="btn quiet" id="use-link" aria-expanded="false" aria-controls="link">Use a link</button>
           <span class="mouse-only note">or drop one anywhere, or paste it</span>
         </div>
+        <p class="status" id="status" role="status"><i class="dot"></i><span>Starting</span></p>
         <form class="link" id="link" hidden>
           <label class="hidden" for="url">Link to an image</label>
           <div class="ask">
@@ -85,13 +81,13 @@
     </section>
 
     <section class="wrap block" id="cover" data-zone="cover">
-      <h2 data-rise>Hide the evidence yourself</h2>
-      <p class="sub">Move the gray cover over the photo and watch the answer. When it hides what the AI was
-        relying on, the percentage drops.</p>
+      <h2 data-rise>Cover test</h2>
+      <p class="sub">Drag the gray cover over the photo. The percentage drops when it hides the part that the answer
+        came from.</p>
       <div class="demo" id="cover-demo">
         <div class="demo-bar">
           <div class="seg" id="cover-tabs" role="group" aria-label="Question"><span class="ind"></span></div>
-          <button type="button" class="pill" id="cover-play">Scan it for me</button>
+          <button type="button" class="pill" id="cover-play">Try all 49</button>
         </div>
         <div class="demo-body">
           <div class="demo-photo">
@@ -110,15 +106,15 @@
             <div class="map" id="cover-map" aria-hidden="true"></div>
           </div>
         </div>
-        <p class="demo-foot">Recorded from the model behind this site: 49 positions for each question. “Show
-          evidence” runs the same test on your own photo.</p>
+        <p class="demo-foot">Recorded from the model that runs this site. “Show evidence” does the same test on your
+          own photo.</p>
       </div>
     </section>
 
     <section class="wrap block" id="verdicts" data-zone="verdicts">
-      <h2 data-rise>One photo, all three verdicts</h2>
-      <p class="sub">Every question is asked four times: with the photo, with a plain gray picture in its place,
-        and twice more in other words.</p>
+      <h2 data-rise>Verdicts</h2>
+      <p class="sub">Three questions about the same cat. Each one is asked four times: with the photo, with a plain
+        gray picture in its place, and twice more in other words.</p>
       <div class="card run" id="run">
         <div class="seg wide" id="run-tabs" role="group" aria-label="Question"><span class="ind"></span></div>
         <div class="run-body">
@@ -136,10 +132,9 @@
     </section>
 
     <section class="wrap block" id="accuracy" data-zone="accuracy">
-      <h2 data-rise>How often it is right</h2>
-      <p class="sub">The model is BLIP, published by Salesforce. For this site it was trained further on counting,
-        and on telling whether something is in the photo. These are its scores on pictures that were kept out of
-        that training.</p>
+      <h2 data-rise>Accuracy</h2>
+      <p class="sub">BLIP is a model by Salesforce. The copy on this site was trained further on counting, and on
+        telling whether something is in the photo. None of the pictures in this test were used for that.</p>
       <div class="card scores" data-in>
         <div class="score-key"><span class="k0">Original model</span><span class="k1">This site</span><span class="scale-note">Scale from 60% to 100%</span></div>
         <table>
@@ -147,32 +142,32 @@
           <tbody id="scores"></tbody>
         </table>
       </div>
-      <p class="cap">The big gain on drawings has a simple cause: its training included other drawings made by the
-        same script. On real photos it still miscounts about one time in four, usually by only one.</p>
+      <p class="cap">The score on drawings rose the most because the training included other drawings made by the same
+        script. On real photos it still miscounts about one time in four, usually by only one.</p>
     </section>
 
     <section class="wrap block" id="limits" data-zone="limits">
-      <h2 data-rise>What to know before you trust it</h2>
-      <div class="facts" data-in>
-        <div class="card"><h3>“Saw it” is not “correct”</h3><p>The model can look at the right place and still be wrong.
-          The verdict only says that the answer depended on the photo.</p></div>
-        <div class="card"><h3>Short answers, in English</h3><p>Answers are a few words long, and questions should be in
-          English.</p></div>
-        <div class="card"><h3>Evidence takes a while</h3><p>“Show evidence” asks 49 times. On a 4-core CPU without a graphics
-          card, that took about 30 seconds.</p></div>
-        <div class="card"><h3>Where your photo goes</h3><p>To the computer that runs this site. It stays in memory for up
-          to an hour and is not written to disk or sent anywhere else.</p></div>
-      </div>
+      <h2 data-rise>Limits</h2>
+      <dl class="facts">
+        <dt>Wrong answers</dt>
+        <dd>“Saw it” means that the answer depended on the photo. The model can look at the right place and still get
+          it wrong.</dd>
+        <dt>Questions</dt>
+        <dd>In English. The answers are a few words long.</dd>
+        <dt>Speed</dt>
+        <dd>“Show evidence” runs the model 49 times. That took about 30 seconds on a 4-core CPU without a graphics
+          card.</dd>
+        <dt>Your photo</dt>
+        <dd>It goes to the computer that runs this site and stays in memory for up to an hour. It is not written to
+          disk or sent anywhere else.</dd>
+      </dl>
     </section>
 
     <footer class="wrap foot">
-      <h2 data-rise>Try it on a photo of yours</h2>
-      <div class="start">
-        <label class="btn" for="file">Choose a photo</label>
-        <a class="btn quiet" href="https://github.com/chinmayy13/VQA">Code on GitHub</a>
-      </div>
-      <p class="note">Made by <a href="https://chinmayy13.github.io/">Chinmay Kumar</a>. The model is
+      <p>Made by <a href="https://chinmayy13.github.io/">Chinmay Kumar</a>. The code is on
+        <a href="https://github.com/chinmayy13/VQA">GitHub</a>, and the model is
         <a href="https://huggingface.co/Salesforce/blip-vqa-base">BLIP</a>.</p>
+      <label class="pill" for="file">Choose a photo</label>
     </footer>
   </main>
 
@@ -183,7 +178,7 @@
       <div class="tools" id="tools">
         <button type="button" class="pill" id="replace">New photo</button>
         <button type="button" class="pill" id="second">Compare with another</button>
-        <button type="button" class="pill" id="examine">Ask the basics for me</button>
+        <button type="button" class="pill" id="examine">Ask the basics</button>
         <button type="button" class="pill" id="save" disabled>Save report</button>
       </div>
     </section>

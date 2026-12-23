@@ -19,11 +19,10 @@ export function explain(answer, check) {
   return `It puts this answer at only ${sure}.`;
 }
 
-/** The same in the list, where the two percentages are already on the card. */
-function meaning(answer, check) {
-  if (check.verdict === "grounded") return "The photo made this answer more likely.";
-  if (check.verdict === "guess") return "The photo did not make this answer much more likely.";
-  return explain(answer, check);
+/** The note on a card. The percentages are right above it, so it only adds what they do not say. */
+function note(answer, check) {
+  if (check.verdict === "grounded") return "";
+  return check.verdict === "guess" ? "About as likely without the photo." : explain(answer, check);
 }
 
 /** How likely the answer was with the photo (the bar) and without it (the tick). */
@@ -110,7 +109,7 @@ export class Reply {
     this.row.append(verdict(check));
     this.body.append(
       lift(this.answer, check),
-      el("p", { className: "why", textContent: meaning(this.answer, check) }),
+      el("p", { className: "why", textContent: note(this.answer, check) }),
       el("div", { className: "actions" }, this.button, toggle),
       fold,
     );

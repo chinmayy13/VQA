@@ -39,6 +39,7 @@ function showStatus(long, short, state) {
   delete ui.status.dataset.busy;
   delete ui.status.dataset.failed;
   if (state) ui.status.dataset[state] = "";
+  ui.status.hidden = !state; // nothing to say once the model is ready
   busy = state === "busy";
 }
 
@@ -50,7 +51,7 @@ async function watchStatus() {
       showStatus("Model ready", "Model ready");
       return markReady();
     }
-    showStatus("Model loading. Try the cover test meanwhile", "Model loading", "busy");
+    showStatus("The model is still loading. The cover test below already works.", "Model loading", "busy");
   } catch {
     showStatus("Waiting for the server", "Waiting for the server", "busy");
   }
@@ -341,7 +342,7 @@ async function examine() {
     if (error.name !== "AbortError") toast(error.message);
   } finally {
     if (examining === control) examining = null;
-    ui.examine.textContent = "Ask the basics for me";
+    ui.examine.textContent = "Ask the basics";
   }
 }
 
@@ -437,7 +438,7 @@ function actions() {
     const last = entries.at(-1)?.replies.find((r) => r.check);
     if (last && scan?.reply !== last) add(`Show evidence for “${last.entry.question}”`, "Photo", () => showEvidence(last));
     if (scan) add("Hide the evidence", "Photo", stopScan);
-    add(examining ? "Stop asking the basics" : "Ask the basics for me", "Ask", examine, "automatic describe");
+    add(examining ? "Stop asking the basics" : "Ask the basics", "Ask", examine, "automatic describe");
     if (photos.length === 1) add("Compare with another photo", "Photo", () => ui.second.click(), "second two");
     if (!ui.save.disabled) add("Save report", "File", () => ui.save.click(), "download export html");
     add("Back to the start page", "Go to", () => history.back(), "home");

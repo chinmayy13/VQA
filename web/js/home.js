@@ -148,7 +148,7 @@ function setupCover(tests) {
 
   function stop() {
     clearInterval(timer);
-    play.textContent = "Scan it for me";
+    play.textContent = "Try all 49";
   }
 
   function scan() {
