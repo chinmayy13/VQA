@@ -1,0 +1,40 @@
+# Puts the newest site that was built and tested on main online.
+# It runs on the gh-pages branch, the one that is allowed to publish to GitHub Pages.
+name: publish
+on:
+  workflow_dispatch:
+  push:
+    branches: [gh-pages]
+permissions:
+  actions: read
+  pages: write
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    concurrency: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - name: Find the newest tested site
+        id: built
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=github-pages&per_page=100" --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main" and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].workflow_run.id // empty')
+          if [ -z "$run" ]; then echo "::error::No stored site from main. Push to main to build one."; exit 1; fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          run-id: ${{ steps.built.outputs.run }}
+          github-token: ${{ github.token }}
+          path: built
+      - uses: actions/upload-artifact@v4
+        with:
+          name: github-pages
+          path: built/artifact.tar
+          retention-days: 1
+      - uses: actions/deploy-pages@v4
+        id: pages
