@@ -3,9 +3,9 @@ import { el } from "./dom.js";
 import { explain, label } from "./entry.js";
 
 const STYLE = `body{font:17px/1.55 system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;
-color:#15191c;background:#fff}img{max-width:100%;border-radius:3px}h1{font-size:2rem;margin:0 0 20px}
-section{border-top:1px solid #cdd5d2;padding:16px 0}h2{font-size:1rem;font-weight:500;color:#56605e;margin:0}
-.a{font-size:1.6rem;font-weight:750;margin:2px 0}p{margin:4px 0}small{color:#56605e}`;
+color:#0d0e12;background:#fff}img{width:100%;border-radius:16px}h1{font-size:2rem;margin:0 0 20px}
+section{border-top:1px solid #dcdee3;padding:16px 0}h2{font-size:1rem;font-weight:500;color:#5f6470;margin:0}
+.a{font-size:1.6rem;font-weight:750;margin:2px 0}p{margin:4px 0}small{color:#5f6470}`;
 
 async function inline(photo) {
   const reply = await fetch(`/api/photos/${photo.id}`);

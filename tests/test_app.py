@@ -11,6 +11,7 @@ from PIL import Image
 
 import app as website
 from vqa import VQA
+from vqa.engine import GRID
 
 
 def picture() -> bytes:
@@ -124,3 +125,18 @@ def test_pages_only_load_their_own_files(client):
         assert reply.status_code == 200, path
         assert "default-src 'self'" in reply.headers["content-security-policy"]
     assert client.get("/../app.py").status_code == 404
+
+
+def test_the_old_explanation_page_leads_to_its_section(client):
+    reply = client.get("/how-it-works", follow_redirects=False)
+    assert reply.headers["location"] == "/#verdicts"
+    assert 'id="verdicts"' in client.get("/").text
+
+
+def test_recorded_answers_are_complete(client):
+    recorded = client.get("/recorded.json").json()
+    for cover in recorded["covers"]:
+        assert len(cover["drops"]) == len(cover["said"]) == GRID * GRID
+        assert client.get(f"/samples/{cover['photo']}").status_code == 200
+    shown = {item["verdict"] for item in recorded["verdicts"]}
+    assert shown == {"grounded", "shaky", "guess"}

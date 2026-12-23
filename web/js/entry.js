@@ -5,6 +5,8 @@ const LABELS = { grounded: "Saw it", shaky: "Not sure", guess: "Guessing" };
 
 export const label = (check) => LABELS[check.verdict];
 
+export const verdict = (check) => el("span", { className: `verdict ${check.verdict}` }, eye(check.verdict), label(check));
+
 export function explain(answer, check) {
   const without = percent(check.blind_probability);
   const sure = percent(answer.confidence);
@@ -17,45 +19,51 @@ export function explain(answer, check) {
   return `It puts this answer at only ${sure}.`;
 }
 
-function bars(rows) {
+/** The same in the list, where the two percentages are already on the card. */
+function meaning(answer, check) {
+  if (check.verdict === "grounded") return "The photo made this answer more likely.";
+  if (check.verdict === "guess") return "The photo did not make this answer much more likely.";
+  return explain(answer, check);
+}
+
+/** How likely the answer was with the photo (the bar) and without it (the tick). */
+function lift(answer, check) {
+  const fill = el("i");
+  const tick = el("u");
+  tick.style.setProperty("--at", percent(check.blind_probability));
+  setTimeout(() => (fill.style.width = percent(answer.confidence)), 60);
   return el(
     "div",
-    { className: "bars" },
-    ...rows.flatMap(([name, value, off]) => {
-      const fill = el("i");
-      fill.style.width = percent(value);
-      return [
-        el("b", { textContent: name }),
-        el("span", { className: off ? "off" : "" }, fill),
-        el("em", { textContent: percent(value) }),
-      ];
-    }),
+    { className: `lift ${check.verdict}` },
+    el("div", { className: "track" }, fill, tick),
+    el(
+      "p",
+      {},
+      el("span", {}, el("b", { textContent: percent(answer.confidence) }), " with the photo"),
+      el("span", {}, el("b", { textContent: percent(check.blind_probability) }), " without it (the tick)"),
+    ),
   );
 }
 
-function proof(answer, check) {
+const rows = (pairs) =>
+  el("ul", {}, ...pairs.map(([name, value]) => el("li", {}, name, el("b", { textContent: value }))));
+
+function details(answer, check) {
   const others = answer.candidates.slice(1).filter((c) => c.probability >= 0.01);
-  const box = el(
+  const inside = el(
     "div",
-    { className: "proof" },
-    el("h3", { textContent: `How likely it was to say “${answer.answer}”` }),
-    bars([
-      ["With the photo", answer.confidence],
-      ["Without it", check.blind_probability, true],
-    ]),
+    {},
+    el("h3", { textContent: "Asked again without the photo" }),
+    rows([[answer.question, check.blind_answer]]),
     el("h3", { textContent: "Asked again in other words" }),
-    el(
-      "ul",
-      {},
-      ...check.rephrased.map((r) => el("li", {}, `${r.question} `, el("b", { textContent: r.answer }))),
-    ),
+    rows(check.rephrased.map((r) => [r.question, r.answer])),
   );
   if (others.length)
-    box.append(
+    inside.append(
       el("h3", { textContent: "Other answers it considered" }),
-      bars(others.map((c) => [c.text, c.probability])),
+      rows(others.map((c) => [c.text, percent(c.probability)])),
     );
-  return box;
+  return el("div", { className: "fold" }, inside);
 }
 
 export class Reply {
@@ -76,8 +84,9 @@ export class Reply {
 
   setAnswer(answer) {
     this.answer = answer;
-    this.body.replaceChildren(el("p", { className: "answer", textContent: answer.answer }));
-    this.wait("Checking whether it guessed");
+    this.row = el("div", { className: "answer-row" }, el("p", { className: "answer", textContent: answer.answer }));
+    this.body.replaceChildren(this.row);
+    this.wait("Asking again without the photo, and in other words");
   }
 
   setCheck(check) {
@@ -85,30 +94,25 @@ export class Reply {
     $(".waiting", this.body)?.remove();
     this.button = el("button", {
       type: "button",
-      className: "plain",
+      className: "pill",
       textContent: "Show evidence",
       onclick: () => this.onEvidence(this),
     });
     this.button.setAttribute("aria-pressed", "false");
-    const details = proof(this.answer, check);
-    details.hidden = true;
-    const toggle = el("button", { type: "button", className: "plain", textContent: "How it was checked" });
+    const fold = details(this.answer, check);
+    const toggle = el("button", { type: "button", className: "text", textContent: "How it was checked" });
     toggle.setAttribute("aria-expanded", "false");
     toggle.onclick = () => {
-      details.hidden = !details.hidden;
-      toggle.setAttribute("aria-expanded", String(!details.hidden));
-      if (!details.hidden) details.scrollIntoView({ block: "nearest" });
+      const open = fold.classList.toggle("open");
+      toggle.setAttribute("aria-expanded", String(open));
+      if (open) setTimeout(() => fold.scrollIntoView({ block: "nearest", behavior: "smooth" }), 300);
     };
+    this.row.append(verdict(check));
     this.body.append(
-      el(
-        "p",
-        { className: "verdict" },
-        eye(check.verdict),
-        el("strong", { textContent: label(check) }),
-        el("span", { textContent: explain(this.answer, check) }),
-      ),
+      lift(this.answer, check),
+      el("p", { className: "why", textContent: meaning(this.answer, check) }),
       el("div", { className: "actions" }, this.button, toggle),
-      details,
+      fold,
     );
   }
 
@@ -118,7 +122,7 @@ export class Reply {
       el("p", { className: "failed", textContent: message }),
       el("button", {
         type: "button",
-        className: "plain",
+        className: "pill",
         textContent: "Try again",
         onclick: () => {
           this.body.replaceChildren();
@@ -139,8 +143,12 @@ export class Entry {
     this.node = el(
       "li",
       { className: "entry" },
-      el("span", { className: "marker", textContent: number }),
-      el("h2", { textContent: question }),
+      el(
+        "div",
+        { className: "entry-head" },
+        el("span", { className: "marker", textContent: number }),
+        el("h2", { textContent: question }),
+      ),
       this.list,
     );
   }

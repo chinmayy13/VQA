@@ -13,6 +13,36 @@ export function el(tag, props = {}, ...children) {
   return node;
 }
 
+export const moves = () => document.documentElement.classList.contains("anim");
+
+/** A row of choices. Returns a function that selects one without calling `onPick`. */
+export function choices(root, names, onPick) {
+  const marker = $(".ind", root);
+  const buttons = names.map((name, i) =>
+    el("button", { type: "button", textContent: name, onclick: () => (select(i), onPick(i)) }),
+  );
+  root.append(...buttons);
+  const slide = () => {
+    const on = buttons.find((b) => b.getAttribute("aria-pressed") === "true");
+    if (!on?.offsetWidth) return;
+    marker.style.transform = `translateX(${on.offsetLeft}px)`;
+    marker.style.width = `${on.offsetWidth}px`;
+  };
+  const select = (index) => {
+    buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === index)));
+    slide();
+    const on = buttons[index];
+    if (on) root.scrollTo({ left: on.offsetLeft - 40, behavior: "smooth" });
+  };
+  // Fade the edge while there are more choices past it.
+  const fade = () =>
+    root.classList.toggle("more", root.scrollLeft + root.clientWidth < root.scrollWidth - 8);
+  root.addEventListener("scroll", fade, { passive: true });
+  new ResizeObserver(() => (slide(), fade())).observe(root);
+  document.fonts.ready.then(slide);
+  return select;
+}
+
 export const percent = (p) => `${Math.round(p * 100)}%`;
 
 const SHAPES = {

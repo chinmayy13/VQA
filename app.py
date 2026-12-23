@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel, Field
@@ -259,8 +259,8 @@ def create_app(loader: Callable[[], VQA]) -> FastAPI:
         return stream(work)
 
     @app.get("/how-it-works")
-    def how_it_works() -> FileResponse:
-        return FileResponse(ROOT / "web" / "how-it-works.html")
+    def how_it_works() -> RedirectResponse:
+        return RedirectResponse("/#verdicts")  # this used to be a page of its own
 
     app.mount("/samples", StaticFiles(directory=ROOT / "sample_images"))
     app.mount("/", StaticFiles(directory=ROOT / "web", html=True))

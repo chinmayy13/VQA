@@ -1,63 +1,126 @@
 import { openLink, request, status, upload } from "./api.js";
-import { $, el } from "./dom.js";
+import { $, choices, el, moves } from "./dom.js";
 import { Entry, label } from "./entry.js";
+import { SAMPLES, setupHome } from "./home.js";
+import { openPalette, setupPalette } from "./palette.js";
 import { save } from "./report.js";
+import { blink } from "./ring.js";
 import { Frame } from "./stage.js";
 
-const SAMPLES = [
-  { file: "coffee.png", ask: "Is there a spoon?", more: ["What is in the cup?", "What color is the saucer?", "Is there a dog?"] },
-  { file: "cat.png", ask: "What color are the eyes?", more: ["What animal is this?", "How many eyes can you see?", "Is the cat asleep?"] },
-  { file: "rocket.jpg", ask: "What is in the middle?", more: ["Is it day or night?", "Are there any people?", "How many towers are there?"] },
-];
+document.documentElement.dataset.started = "";
+
 const IDEAS = ["What is in the photo?", "How many people are there?", "Is it day or night?"];
 
 const ui = Object.fromEntries(
-  ["status", "file", "slots", "replace", "second", "examine", "save", "samples", "link", "url",
-    "thread", "composer", "question", "ideas", "toast", "spoken"].map((id) => [id, $(`#${id}`)]),
+  ["status", "file", "slots", "views", "replace", "second", "examine", "save", "link", "url", "scroll", "empty",
+    "thread", "composer", "question", "ideas", "toast", "spoken", "theme", "find", "resume", "brand", "drop"]
+    .map((id) => [id, $(`#${id}`)]),
 );
 
 let photos = []; // each has {id, blob, src, width, height, frame}
 let entries = [];
+let ideas = [];
 let addingSecond = false;
 let scan = null; // the running or shown evidence: {reply, abort}
 let examining = null; // AbortController while questions are asked automatically
-// Goes up with every new photo, so that late replies about the old one are ignored.
+// Changes with every new photo, so that late replies about the old one are ignored.
 let session = 0;
+let sessions = 0;
 
 /* Model status */
 
+let busy = false;
 let markReady;
 const ready = new Promise((resolve) => (markReady = resolve));
+
+function showStatus(long, short, state) {
+  $("span", ui.status).textContent = long;
+  $("#room-status").textContent = short;
+  delete ui.status.dataset.busy;
+  delete ui.status.dataset.failed;
+  if (state) ui.status.dataset[state] = "";
+  busy = state === "busy";
+}
 
 async function watchStatus() {
   try {
     const now = await status();
-    if (now.error) {
-      ui.status.textContent = "The model could not be loaded. See the terminal for details.";
-      return;
-    }
+    if (now.error) return showStatus("The model could not be loaded. See the terminal.", "Model failed", "failed");
     if (now.ready) {
-      ui.status.textContent = now.tuned ? "Fine-tuned model ready" : "Model ready";
-      delete ui.status.dataset.busy;
+      showStatus("Model ready", "Model ready");
       return markReady();
     }
-    ui.status.textContent = "Loading the model. The first time, it downloads 1.5 GB.";
+    showStatus("Model loading. Try the cover test meanwhile", "Model loading", "busy");
   } catch {
-    ui.status.textContent = "Waiting for the server";
+    showStatus("Waiting for the server", "Waiting for the server", "busy");
   }
-  ui.status.dataset.busy = "";
   setTimeout(watchStatus, 1500);
 }
 
-/* Photos */
+/* Messages, with an optional way back */
 
 let toastTimer;
-function toast(message) {
-  ui.toast.textContent = message;
+let toastGone = () => {};
+
+function toast(message, action, onGone = () => {}) {
+  toastGone();
+  toastGone = onGone;
+  $("span", ui.toast).textContent = message;
+  const button = $("button", ui.toast);
+  button.textContent = action?.name ?? "";
+  button.onclick = () => {
+    toastGone = () => {};
+    hideToast();
+    action.run();
+  };
   ui.toast.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (ui.toast.hidden = true), 6000);
+  toastTimer = setTimeout(hideToast, action ? 9000 : 6000);
 }
+
+function hideToast() {
+  clearTimeout(toastTimer);
+  ui.toast.hidden = true;
+  toastGone();
+  toastGone = () => {};
+}
+
+/* The start page and the workspace */
+
+const inRoom = () => document.body.dataset.view === "room";
+
+async function go(view, change = () => {}) {
+  const swap = () => {
+    change();
+    document.body.dataset.view = view;
+    ui.resume.hidden = !photos.length;
+    scrollTo({ top: 0, behavior: "instant" });
+  };
+  if (document.startViewTransition && moves() && !document.hidden)
+    await document.startViewTransition(swap).updateCallbackDone;
+  else swap();
+}
+
+async function enterRoom(change) {
+  if (inRoom()) return change?.();
+  history.pushState({ room: true }, "", "#photo");
+  await go("room", change);
+}
+
+addEventListener("popstate", () => {
+  const room = Boolean(history.state?.room && photos.length);
+  if (room !== inRoom()) go(room ? "room" : "home");
+});
+if (location.hash === "#photo") history.replaceState(null, "", "/");
+
+ui.resume.onclick = () => enterRoom();
+ui.brand.onclick = (event) => {
+  event.preventDefault();
+  if (inRoom()) history.back();
+  else scrollTo({ top: 0, behavior: "smooth" });
+};
+
+/* Photos */
 
 function layout() {
   document.body.dataset.photos = photos.length;
@@ -66,34 +129,55 @@ function layout() {
   for (const entry of entries)
     for (const reply of entry.replies)
       reply.which.textContent = photos.length > 1 ? `Photo ${photos.indexOf(reply.photo) + 1}` : "";
+  ui.empty.hidden = entries.length > 0;
   ui.second.hidden = photos.length > 1;
+  ui.save.disabled = !entries.some((e) => e.replies.some((r) => r.check));
   ui.question.placeholder = photos.length > 1 ? "Ask about both photos" : "Ask about this photo";
 }
 
-function place(photo, ideas = IDEAS) {
+async function place(photo, first = IDEAS) {
   photo.frame = new Frame(photo, () => remove(photo));
+  await photo.frame.base.decode().catch(() => {});
   if (addingSecond && photos.length === 1) {
     photos.push(photo);
+    layout();
   } else {
-    reset();
-    photos = [photo];
-    showIdeas(ideas);
+    await enterRoom(() => {
+      startOver();
+      photos = [photo];
+      showIdeas(first);
+      layout();
+    });
   }
   addingSecond = false;
-  layout();
   // On a phone, focusing would open the keyboard over the photo.
   if (matchMedia("(hover: hover)").matches) ui.question.focus();
 }
 
-function reset() {
-  session++;
+/** Clear the workspace. If there were answers in it, offer to bring them back. */
+function startOver() {
   stopScan();
   examining?.abort();
-  for (const photo of photos) URL.revokeObjectURL(photo.src);
+  const before = { session, photos, entries, ideas };
+  const forget = () => before.photos.forEach((p) => URL.revokeObjectURL(p.src));
+  session = ++sessions;
   photos = [];
   entries = [];
   ui.thread.replaceChildren();
-  ui.save.disabled = true;
+  if (!before.entries.length) return forget();
+  toast("Started with a new photo.", { name: "Undo", run: () => bringBack(before) }, forget);
+}
+
+function bringBack(before) {
+  stopScan();
+  examining?.abort();
+  photos.forEach((p) => URL.revokeObjectURL(p.src));
+  ({ session, photos, entries } = before);
+  ui.thread.replaceChildren(...entries.map((e) => e.node));
+  showIdeas(before.ideas);
+  layout();
+  // Questions that were still being answered lost their connection.
+  for (const entry of entries) for (const reply of entry.replies) if (!reply.check) fill(reply);
 }
 
 function remove(photo) {
@@ -109,9 +193,9 @@ function remove(photo) {
   layout();
 }
 
-async function addBlob(blob, ideas) {
+async function addBlob(blob, first) {
   const saved = await upload(blob);
-  place({ ...saved, id: saved.photo, blob, src: URL.createObjectURL(blob) }, ideas);
+  await place({ ...saved, id: saved.photo, blob, src: URL.createObjectURL(blob) }, first);
 }
 
 async function addFile(file) {
@@ -132,7 +216,7 @@ async function addLink(event) {
     const saved = await openLink(ui.url.value.trim());
     // Keep a copy, so that the photo can be sent again if the server forgets it.
     const blob = await (await fetch(`/api/photos/${saved.photo}`)).blob();
-    place({ ...saved, id: saved.photo, blob, src: URL.createObjectURL(blob) });
+    await place({ ...saved, id: saved.photo, blob, src: URL.createObjectURL(blob) });
     ui.url.value = "";
   } catch (error) {
     toast(error.message);
@@ -141,12 +225,45 @@ async function addLink(event) {
   }
 }
 
+let opening = false;
+async function openSample(sample, question) {
+  if (opening) return;
+  opening = true;
+  try {
+    const blob = await (await fetch(`/samples/${sample.file}`)).blob();
+    await addBlob(blob, sample.asks.filter((q) => q !== question));
+    if (question) ask(question);
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    opening = false;
+  }
+}
+
 /* Questions */
 
-function showIdeas(ideas) {
+function showIdeas(list) {
+  ideas = [...new Set(list)].slice(0, 5);
   ui.ideas.replaceChildren(
-    ...ideas.map((text) => el("button", { type: "button", textContent: text, onclick: () => ask(text) })),
+    ...ideas.map((text, n) => {
+      const button = el("button", { type: "button", textContent: text, onclick: () => ask(text) });
+      button.style.setProperty("--n", n);
+      return button;
+    }),
   );
+}
+
+/** Questions that make sense after an answer. A guess is no ground for a follow-up. */
+function followUps(question, answer, check) {
+  if (check.verdict === "guess") return [];
+  const text = question.toLowerCase();
+  if (/people|person|anyone/.test(text))
+    return /^(is|are) /.test(text) && answer === "yes" ? ["How many people are there?", "What are the people doing?"] : [];
+  const seen = text.match(/^(?:is|are) there (?:an?|any) ([a-z ]+)\?$/);
+  if (seen) return answer === "yes" ? [`What color is the ${seen[1]}?`, `Where is the ${seen[1]}?`] : [];
+  if (/^what (is in|animal|object)/.test(text) && /^[a-z]+$/.test(answer) && !/^(yes|no|nothing)$/.test(answer))
+    return [`What color is the ${answer}?`, `Where is the ${answer}?`];
+  return [];
 }
 
 function addEntry(question) {
@@ -157,12 +274,15 @@ function addEntry(question) {
   return entry;
 }
 
-const reveal = (entry) => entry.node.scrollIntoView({ block: "nearest" });
+// On a phone the photo stays above the answers, so an answer starts right below it.
+const narrow = matchMedia("(max-width: 900px)");
+const reveal = (entry) =>
+  entry.node.scrollIntoView({ block: narrow.matches ? "start" : "nearest", behavior: moves() ? "smooth" : "auto" });
 
 async function ask(question) {
   question = question.trim();
   if (!question || !photos.length) return;
-  ui.ideas.replaceChildren();
+  showIdeas(ideas.filter((text) => text !== question));
   const entry = addEntry(question);
   const replies = photos.map((photo) => entry.add(photo, showEvidence));
   layout();
@@ -172,8 +292,10 @@ async function ask(question) {
 
 async function fill(reply) {
   const mine = session;
-  if (ui.status.dataset.busy !== undefined) reply.wait("Waiting for the model to load");
+  if (busy) reply.wait("Waiting for the model to load");
   await ready;
+  if (mine !== session) return;
+  if (!reply.answer) reply.wait("Looking at the photo");
   try {
     for await (const event of request("ask", reply.photo, { question: reply.entry.question })) {
       if (mine !== session) return;
@@ -189,6 +311,10 @@ async function fill(reply) {
 function finish(reply, check) {
   reply.setCheck(check);
   ui.save.disabled = false;
+  if (check.verdict === "guess") blink();
+  const asked = entries.map((e) => e.question.toLowerCase());
+  const next = followUps(reply.entry.question, reply.answer.answer, check);
+  showIdeas([...next, ...ideas].filter((text) => !asked.includes(text.toLowerCase())));
   ui.spoken.textContent = `${reply.entry.question} ${reply.answer.answer}. ${label(check)}.`;
 }
 
@@ -197,8 +323,8 @@ async function examine() {
   const mine = session;
   const control = (examining = new AbortController());
   ui.examine.textContent = "Stop asking";
-  ui.ideas.replaceChildren();
   try {
+    if (busy) toast("The questions start when the model is loaded.");
     await ready;
     for (const photo of [...photos]) {
       for await (const event of request("examine", photo, {}, control.signal)) {
@@ -221,12 +347,17 @@ async function examine() {
 
 /* Evidence */
 
+const VIEWS = ["", "found", "numbers"];
+const pickView = choices(ui.views, ["Photo", "Evidence", "Numbers"], (i) => scan?.reply.photo.frame.view(VIEWS[i]));
+
 function stopScan() {
   if (!scan) return;
   scan.abort.abort();
   scan.reply.photo.frame.clear();
+  scan.reply.entry.node.classList.remove("shown");
   scan.reply.button.textContent = "Show evidence";
   scan.reply.button.setAttribute("aria-pressed", "false");
+  ui.views.hidden = true;
   scan = null;
 }
 
@@ -237,25 +368,101 @@ async function showEvidence(reply) {
   const mine = (scan = { reply, abort: new AbortController() });
   const { frame } = reply.photo;
   reply.button.setAttribute("aria-pressed", "true");
+  reply.entry.node.classList.add("shown");
   try {
     if (!reply.evidence) {
       reply.button.textContent = "Stop looking";
       frame.startScan();
+      const drops = [];
       const body = { question: reply.entry.question };
       for await (const event of request("evidence", reply.photo, body, mine.abort.signal)) {
         if (scan !== mine) return;
-        if (event.type === "step") frame.step(event.drops);
-        else reply.evidence = event;
+        if (event.type === "done") reply.evidence = { ...event, drops };
+        else frame.step(event.drops), drops.push(...event.drops);
       }
     }
     frame.show(reply.evidence, reply.entry.number);
     reply.button.textContent = "Hide evidence";
+    ui.views.hidden = false;
+    pickView(reply.evidence.localized ? 1 : 2);
+    if (narrow.matches) reveal(reply.entry);
     ui.spoken.textContent = frame.caption.textContent;
   } catch (error) {
     if (scan === mine) stopScan();
     if (error.name !== "AbortError") toast(error.message);
   }
 }
+
+/* Light and dark. The new theme opens as a circle from the button. */
+
+const dark = () => document.documentElement.dataset.theme === "dark";
+const nameTheme = () => (ui.theme.textContent = dark() ? "Light" : "Dark");
+
+function switchTheme() {
+  const root = document.documentElement;
+  const apply = () => {
+    root.dataset.theme = dark() ? "light" : "dark";
+    try {
+      localStorage.setItem("theme", root.dataset.theme);
+    } catch {} // private windows may refuse; the theme then lasts until the page is closed
+    nameTheme();
+  };
+  if (!document.startViewTransition || !moves()) return apply();
+  const box = ui.theme.getBoundingClientRect();
+  const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+  const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  root.classList.add("switching");
+  const change = document.startViewTransition(apply);
+  change.ready
+    .then(() =>
+      root.animate(
+        { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] },
+        { duration: 650, easing: "cubic-bezier(.65, 0, .2, 1)", pseudoElement: "::view-transition-new(root)" },
+      ),
+    )
+    .catch(() => {});
+  change.finished.finally(() => root.classList.remove("switching"));
+}
+nameTheme();
+new MutationObserver(nameTheme).observe(document.documentElement, { attributeFilter: ["data-theme"] });
+ui.theme.onclick = switchTheme;
+
+/* Search */
+
+function actions() {
+  const list = [];
+  const add = (name, hint, run, words = "") => list.push({ name, hint, run, words });
+  if (inRoom()) {
+    for (const text of ideas) add(text, "Ask", () => ask(text));
+    const last = entries.at(-1)?.replies.find((r) => r.check);
+    if (last && scan?.reply !== last) add(`Show evidence for “${last.entry.question}”`, "Photo", () => showEvidence(last));
+    if (scan) add("Hide the evidence", "Photo", stopScan);
+    add(examining ? "Stop asking the basics" : "Ask the basics for me", "Ask", examine, "automatic describe");
+    if (photos.length === 1) add("Compare with another photo", "Photo", () => ui.second.click(), "second two");
+    if (!ui.save.disabled) add("Save report", "File", () => ui.save.click(), "download export html");
+    add("Back to the start page", "Go to", () => history.back(), "home");
+  } else {
+    if (photos.length) add("Back to your photo", "Go to", () => enterRoom(), "workspace");
+    for (const link of $("#sections").querySelectorAll("a"))
+      add(link.textContent, "Go to", () => $(link.hash).scrollIntoView(), "section");
+  }
+  add(inRoom() ? "Start with a new photo" : "Choose a photo", "Photo", () => ui.replace.click(), "open upload file");
+  for (const sample of SAMPLES)
+    add(`Open the ${sample.name.toLowerCase()} photo`, "Sample", () => openSample(sample), "example try");
+  add(dark() ? "Switch to light" : "Switch to dark", "Look", switchTheme, "theme mode dark light");
+  add("See the code on GitHub", "Link", () => open("https://github.com/chinmayy13/VQA", "_blank", "noopener"), "source");
+  return list;
+}
+
+setupPalette((text) => {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = actions().filter((a) => words.every((w) => `${a.name} ${a.words}`.toLowerCase().includes(w)));
+  if (!inRoom() || !text) return hits;
+  const question = { name: `Ask “${text}”`, hint: "Ask", run: () => ask(text) };
+  return [...hits, question]; // a real question hardly ever matches an action word for word
+});
+const search = () => openPalette(inRoom() ? "Ask a question or find an action" : "Find an action or a section");
+ui.find.onclick = search;
 
 /* Events */
 
@@ -269,55 +476,50 @@ ui.second.onclick = () => ((addingSecond = true), ui.file.click());
 ui.examine.onclick = examine;
 ui.save.onclick = () => save(photos, entries).catch(() => toast("The report could not be saved."));
 ui.link.onsubmit = addLink;
+$("#use-link").onclick = (event) => {
+  ui.link.hidden = !ui.link.hidden;
+  event.currentTarget.setAttribute("aria-expanded", String(!ui.link.hidden));
+  if (!ui.link.hidden) ui.url.focus();
+};
 ui.composer.onsubmit = (event) => {
   event.preventDefault();
   ask(ui.question.value);
   ui.question.value = "";
 };
+ui.question.onkeydown = (event) => {
+  if (event.key !== "ArrowUp" || ui.question.value || !entries.length) return;
+  event.preventDefault();
+  ui.question.value = entries.at(-1).question; // to reword it
+};
 
 let drags = 0;
-addEventListener("dragenter", () => document.body.classList.toggle("dragging", ++drags > 0));
-addEventListener("dragleave", () => document.body.classList.toggle("dragging", --drags > 0));
+const hasFile = (event) => event.dataTransfer?.types.includes("Files");
+const markDrop = (event) => {
+  for (const half of ui.drop.children) half.classList.toggle("over", half === event.target);
+};
+addEventListener("dragenter", (event) => {
+  if (hasFile(event)) document.body.classList.toggle("dragging", ++drags > 0);
+  markDrop(event);
+});
+addEventListener("dragleave", (event) => {
+  if (hasFile(event)) document.body.classList.toggle("dragging", --drags > 0);
+});
 addEventListener("dragover", (event) => event.preventDefault());
 addEventListener("drop", (event) => {
   event.preventDefault();
   drags = 0;
   document.body.classList.remove("dragging");
+  addingSecond = event.target.dataset?.as === "second";
   addFile(event.dataTransfer.files[0]);
 });
 addEventListener("paste", (event) => addFile(event.clipboardData?.files[0]));
 addEventListener("keydown", (event) => {
-  if (event.key === "/" && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && photos.length) {
-    event.preventDefault();
-    ui.question.focus();
-  }
+  const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement !== ui.file;
+  const wants = (event.key === "/" && !typing) || (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey));
+  if (!wants) return;
+  event.preventDefault();
+  search();
 });
 
-ui.samples.append(
-  ...SAMPLES.map((sample) =>
-    el(
-      "li",
-      {},
-      el(
-        "button",
-        {
-          type: "button",
-          onclick: async () => {
-            try {
-              const blob = await (await fetch(`/samples/${sample.file}`)).blob();
-              await addBlob(blob, []);
-              await ask(sample.ask);
-              if (entries.length === 1) showIdeas(sample.more);
-            } catch (error) {
-              toast(error.message);
-            }
-          },
-        },
-        el("img", { src: `/samples/${sample.file}`, alt: "", width: 76, height: 56 }),
-        sample.ask,
-      ),
-    ),
-  ),
-);
-
 watchStatus();
+setupHome(openSample);

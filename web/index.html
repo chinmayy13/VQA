@@ -6,73 +6,218 @@
   <title>Eyewitness: ask a photo a question</title>
   <meta name="description" content="Ask a question about a photo, and see whether the answer came from the photo or was a guess.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/js/main.js"></script>
 </head>
-<body class="app" data-photos="0">
-  <header class="bar">
-    <a class="brand" href="/">Eyewitness</a>
-    <p id="status" class="status" role="status"></p>
-    <a href="/how-it-works">How it works</a>
+<body data-view="home" data-photos="0">
+  <a class="skip" href="#top">Skip to the page</a>
+
+  <header class="nav">
+    <div class="nav-in">
+      <a class="brand" id="brand" href="/" aria-label="Eyewitness, start page">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <path class="white" d="M7 20s5-8.500 13-8.500S33 20 33 20s-5 8.500-13 8.500S7 20 7 20Z"/>
+          <circle class="iris" cx="20" cy="20" r="5.200"/>
+        </svg>
+      </a>
+      <nav class="home" id="sections" aria-label="Sections">
+        <span class="ind"></span>
+        <a href="#top">Start</a>
+        <a href="#cover">Cover test</a>
+        <a href="#verdicts">Verdicts</a>
+        <a href="#accuracy">Accuracy</a>
+        <a href="#limits">Limits</a>
+      </nav>
+      <span class="room room-name">Eyewitness</span>
+      <span class="room status" id="room-status"></span>
+      <button type="button" class="pill home" id="resume" hidden>Back to your photo</button>
+      <button type="button" class="find" id="find">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.500"/><path d="m10.500 10.500 3 3"/></svg>
+        Search <kbd>/</kbd>
+      </button>
+      <button type="button" class="text" id="theme">Dark</button>
+    </div>
   </header>
 
-  <main>
-    <section class="stage" aria-label="Photo">
-      <div class="welcome">
-        <figure class="example">
-          <div class="frame" data-view="found">
-            <img class="base" src="/samples/coffee.png" alt="A cup of coffee on a red saucer. Only the spoon is still in color.">
-            <img class="lit" src="/samples/coffee.png" alt="">
-            <div class="pin"><span class="marker">1</span></div>
+  <main class="home" id="top">
+    <section class="wrap hero" data-zone="top">
+      <div class="hero-text">
+        <div class="chips">
+          <a class="chip status" id="status" href="#cover" role="status"><i class="dot"></i><span>Starting</span></a>
+          <span class="chip quiet">BLIP, fine-tuned for counting</span>
+        </div>
+        <p class="hi">Eyewitness</p>
+        <h1 data-rise>See whether an AI really looked at your photo</h1>
+        <p class="lede">AI models can answer from habit. This one is asked <b>every question again without the photo</b>,
+          so you can tell what it saw from what it guessed.</p>
+        <div class="start">
+          <label class="btn" id="choose">
+            <input class="hidden" type="file" id="file" accept="image/*,.heic,.heif">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13.500V4m0 0L6 8m4-4 4 4M3.500 13v2.500h13V13"/></svg>
+            Choose a photo
+          </label>
+          <button type="button" class="btn quiet" id="use-link" aria-expanded="false" aria-controls="link">Use a link</button>
+          <span class="mouse-only note">or drop one anywhere, or paste it</span>
+        </div>
+        <form class="link" id="link" hidden>
+          <label class="hidden" for="url">Link to an image</label>
+          <div class="ask">
+            <input id="url" type="url" placeholder="https://" autocomplete="off" required>
+            <button class="go" aria-label="Open the link"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m0 0-5-5m5 5-5 5"/></svg></button>
           </div>
-          <figcaption><span>“Is there a spoon?”</span> Yes. This is the part of the photo that decided it.</figcaption>
-        </figure>
-        <label class="drop">
-          <input type="file" id="file" accept="image/*,.heic,.heif">
-          <span class="drop-title mouse-only">Drop your photo here</span>
-          <span class="mouse-only">or click to choose one, or paste</span>
-          <span class="drop-title touch-only">Choose a photo</span>
-        </label>
+        </form>
       </div>
+
+      <div class="hero-photo">
+        <div class="desk" id="desk">
+          <div class="print" id="print">
+            <img id="hero-img" src="/samples/coffee.png" alt="A cup of coffee on a red saucer with a spoon">
+            <span class="print-note" aria-hidden="true">Drop it to ask</span>
+          </div>
+          <div id="stickers"></div>
+        </div>
+        <p class="note desk-note"><span class="mouse-only">Drag a question onto the photo, or click it.</span><span class="touch-only">Tap a question to ask it.</span></p>
+        <div class="seg" id="samples" role="group" aria-label="Sample photo"><span class="ind"></span></div>
+      </div>
+    </section>
+
+    <section class="wrap block" id="cover" data-zone="cover">
+      <h2 data-rise>Hide the evidence yourself</h2>
+      <p class="sub">Move the gray cover over the photo and watch the answer. When it hides what the AI was
+        relying on, the percentage drops.</p>
+      <div class="demo" id="cover-demo">
+        <div class="demo-bar">
+          <div class="seg" id="cover-tabs" role="group" aria-label="Question"><span class="ind"></span></div>
+          <button type="button" class="pill" id="cover-play">Scan it for me</button>
+        </div>
+        <div class="demo-body">
+          <div class="demo-photo">
+            <div class="shot" id="cover-shot">
+              <img alt="">
+              <div class="crop"><button type="button" class="patch" aria-label="Gray cover. Move it with the arrow keys."></button></div>
+            </div>
+          </div>
+          <div class="demo-side">
+            <p class="small">The AI says</p>
+            <p class="says"><span id="cover-says"></span></p>
+            <p class="big"><span id="cover-score"></span><small id="cover-of"></small></p>
+            <div class="track"><i id="cover-fill"></i></div>
+            <p class="verdict-line" id="cover-line" aria-live="polite"></p>
+            <div class="map-head"><span>Areas you have tried</span><b id="cover-count"></b></div>
+            <div class="map" id="cover-map" aria-hidden="true"></div>
+          </div>
+        </div>
+        <p class="demo-foot">Recorded from the model behind this site: 49 positions for each question. “Show
+          evidence” runs the same test on your own photo.</p>
+      </div>
+    </section>
+
+    <section class="wrap block" id="verdicts" data-zone="verdicts">
+      <h2 data-rise>One photo, all three verdicts</h2>
+      <p class="sub">Every question is asked four times: with the photo, with a plain gray picture in its place,
+        and twice more in other words.</p>
+      <div class="card run" id="run">
+        <div class="seg wide" id="run-tabs" role="group" aria-label="Question"><span class="ind"></span></div>
+        <div class="run-body">
+          <div class="run-photo" id="run-photo">
+            <img src="/samples/cat.png" alt="A close-up of a cat's face. Its legs are not in the picture.">
+            <span class="run-tag" id="run-tag"></span>
+          </div>
+          <div>
+            <ol class="steps" id="run-steps"></ol>
+            <div class="run-end" id="run-end" aria-live="polite"></div>
+          </div>
+        </div>
+        <button type="button" class="pill" id="run-play">Replay</button>
+      </div>
+    </section>
+
+    <section class="wrap block" id="accuracy" data-zone="accuracy">
+      <h2 data-rise>How often it is right</h2>
+      <p class="sub">The model is BLIP, published by Salesforce. For this site it was trained further on counting,
+        and on telling whether something is in the photo. These are its scores on pictures that were kept out of
+        that training.</p>
+      <div class="card scores" data-in>
+        <div class="score-key"><span class="k0">Original model</span><span class="k1">This site</span><span class="scale-note">Scale from 60% to 100%</span></div>
+        <table>
+          <thead class="hidden"><tr><th>Kind of question</th><th>Original model</th><th>This site</th></tr></thead>
+          <tbody id="scores"></tbody>
+        </table>
+      </div>
+      <p class="cap">The big gain on drawings has a simple cause: its training included other drawings made by the
+        same script. On real photos it still miscounts about one time in four, usually by only one.</p>
+    </section>
+
+    <section class="wrap block" id="limits" data-zone="limits">
+      <h2 data-rise>What to know before you trust it</h2>
+      <div class="facts" data-in>
+        <div class="card"><h3>“Saw it” is not “correct”</h3><p>The model can look at the right place and still be wrong.
+          The verdict only says that the answer depended on the photo.</p></div>
+        <div class="card"><h3>Short answers, in English</h3><p>Answers are a few words long, and questions should be in
+          English.</p></div>
+        <div class="card"><h3>Evidence takes a while</h3><p>“Show evidence” asks 49 times. On a 4-core CPU without a graphics
+          card, that took about 30 seconds.</p></div>
+        <div class="card"><h3>Where your photo goes</h3><p>To the computer that runs this site. It stays in memory for up
+          to an hour and is not written to disk or sent anywhere else.</p></div>
+      </div>
+    </section>
+
+    <footer class="wrap foot">
+      <h2 data-rise>Try it on a photo of yours</h2>
+      <div class="start">
+        <label class="btn" for="file">Choose a photo</label>
+        <a class="btn quiet" href="https://github.com/chinmayy13/VQA">Code on GitHub</a>
+      </div>
+      <p class="note">Made by <a href="https://chinmayy13.github.io/">Chinmay Kumar</a>. The model is
+        <a href="https://huggingface.co/Salesforce/blip-vqa-base">BLIP</a>.</p>
+    </footer>
+  </main>
+
+  <main class="room" id="workspace">
+    <section class="stage" aria-label="Photo">
       <div class="slots" id="slots"></div>
+      <div class="views seg" id="views" role="group" aria-label="View" hidden><span class="ind"></span></div>
       <div class="tools" id="tools">
-        <button type="button" id="replace">New photo</button>
-        <button type="button" id="second">Add a second photo</button>
-        <button type="button" id="examine">Ask the basics for me</button>
-        <button type="button" id="save" disabled>Save report</button>
+        <button type="button" class="pill" id="replace">New photo</button>
+        <button type="button" class="pill" id="second">Compare with another</button>
+        <button type="button" class="pill" id="examine">Ask the basics for me</button>
+        <button type="button" class="pill" id="save" disabled>Save report</button>
       </div>
     </section>
 
     <section class="side" aria-label="Questions and answers">
-      <div class="intro" id="intro">
-        <h1>See whether an AI really looked at your photo</h1>
-        <p>AI models can answer from habit. This one is asked every question again without the photo,
-          so you can tell what it saw from what it guessed.</p>
-        <h2>Start with one of these</h2>
-        <ul class="samples" id="samples"></ul>
-        <form class="link" id="link">
-          <label for="url">Or use a link to an image</label>
-          <div class="field">
-            <input id="url" type="url" placeholder="https://" autocomplete="off" required>
-            <button>Open</button>
-          </div>
-        </form>
+      <div class="scroll" id="scroll">
+        <p class="empty" id="empty">Ask anything you could check by looking.</p>
+        <ol class="thread" id="thread"></ol>
       </div>
-      <ol class="thread" id="thread"></ol>
       <form class="composer" id="composer">
         <div class="ideas" id="ideas"></div>
-        <div class="field">
+        <div class="ask">
           <label class="hidden" for="question">Your question</label>
-          <input id="question" maxlength="200" autocomplete="off" enterkeyhint="send"
-            placeholder="Ask about this photo">
-          <button class="primary">Ask</button>
+          <input id="question" maxlength="200" autocomplete="off" enterkeyhint="send" placeholder="Ask about this photo">
+          <button class="go" aria-label="Ask"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4m0 0L5 9m5-5 5 5"/></svg></button>
         </div>
       </form>
     </section>
   </main>
 
-  <p class="toast" id="toast" role="alert" hidden></p>
+  <div class="drop" id="drop" aria-hidden="true">
+    <div data-as="new"><b>Start with this photo</b></div>
+    <div data-as="second"><b>Compare with the first</b></div>
+  </div>
+
+  <dialog class="palette" id="palette" aria-label="Search">
+    <input id="palette-q" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list"
+      aria-autocomplete="list" autocomplete="off" spellcheck="false">
+    <ul id="palette-list" role="listbox"></ul>
+    <p class="mouse-only">Arrow keys to move, Enter to choose, Esc to close.</p>
+  </dialog>
+
+  <div class="toast" id="toast" role="alert" hidden><span></span><button type="button" class="text"></button></div>
   <p class="hidden" id="spoken" aria-live="polite"></p>
+  <div class="ring" id="ring" aria-hidden="true"><i></i><b></b></div>
 </body>
 </html>

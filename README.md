@@ -4,6 +4,8 @@
 
 It runs on BLIP (Bootstrapping Language-Image Pre-training), a vision-language transformer, with a fine-tuned adapter that makes it better at counting and at telling whether something is in the photo.
 
+![The start page, with questions that can be dragged onto a photo](docs/start.jpg)
+
 ![The website after answering a question, with a marker on the part of the photo that decided it](docs/app.jpg)
 
 ## The guess check
@@ -23,12 +25,14 @@ The guess check asks again in two ways:
 
 ## Features
 
+- Move a cover over a photo yourself and watch the answer change. The start page has this for three questions, recorded from the model, so it works while the model is still loading
 - Ask about photos from your computer (iPhone HEIC files included), a link, or the clipboard
-- See which part of the photo decided an answer, with a numbered marker on it
+- See which part of the photo decided an answer, with a numbered marker on it. Point at any other spot to see what covering it did
 - Ask about two photos at once
 - Let the site ask the basic questions for you, with follow-ups based on earlier answers
 - Save the photo, questions and answers as one HTML file
-- Use it on a phone, in light or dark mode, or from the keyboard (`/` jumps to the question box)
+- Find any action or ask a question from the search box (`/` or Ctrl+K, Cmd+K on a Mac)
+- Use it on a phone, in light or dark mode, or from the keyboard alone. Animations are off if your system asks for less motion
 
 ## Quick start
 
@@ -171,6 +175,7 @@ vqa/
   report.py          the basic questions and their follow-ups
   evaluate.py        measuring accuracy
   scenes.py          drawing test scenes with known answers
+tools/record_demo.py records the answers shown on the start page
 training/            fine-tuning: data, training, choosing the strength, testing
 adapters/            the result of the fine-tuning
 sample_images/       three photos and 12 questions
@@ -206,11 +211,13 @@ pytest
 ruff check .
 ```
 
+After changing the model or the sample photos, run `python tools/record_demo.py` to record the start page's answers again. It takes a few minutes.
+
 The tests use a tiny untrained BLIP network and a simple stand-in, so they finish in under 20 seconds.
 
 ## Credits
 
-- Typeface: [Archivo](https://github.com/Omnibus-Type/Archivo) (SIL Open Font License)
+- Typefaces: [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) and [Geist](https://github.com/vercel/geist-font) (SIL Open Font License)
 - Training data: [TallyQA](https://huggingface.co/datasets/vikhyatk/tallyqa-test), [POPE](https://huggingface.co/datasets/lmms-lab-encoder/POPE) and [VQAv2](https://huggingface.co/datasets/merve/vqav2-small)
 - Model: [Salesforce/blip-vqa-base](https://huggingface.co/Salesforce/blip-vqa-base), from [BLIP (Li et al., 2022)](https://arxiv.org/abs/2201.12086)
 - Photos, from the [scikit-image](https://github.com/scikit-image/scikit-image) sample data: cat by Stefan van der Walt (CC0), coffee by Rachel Michetti, courtesy of Pikolo Espresso Bar (CC0), rocket by SpaceX (public domain)
