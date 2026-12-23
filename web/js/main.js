@@ -46,7 +46,7 @@ function showStatus(long, short, state) {
 async function watchStatus() {
   try {
     const now = await status();
-    if (now.error) return showStatus("The model could not be loaded. See the terminal.", "Model failed", "failed");
+    if (now.error) return showStatus("The model could not be loaded. The server log says why.", "Model failed", "failed");
     if (now.ready) {
       showStatus("Model ready", "Model ready");
       return markReady();

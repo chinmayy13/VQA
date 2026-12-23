@@ -86,7 +86,19 @@ vqa.heatmap(image, "is there a spoon?").overlay.save("spoon.png")
 
 ### Putting it online
 
-The model needs about 3 GB of memory and a running Python process, so static hosts such as GitHub Pages or Netlify cannot run it. Any host that runs a Docker container can:
+The model needs about 3 GB of memory and a running Python process, so static hosts such as GitHub Pages or Netlify cannot run it. `modal_app.py` runs it on [Modal](https://modal.com), which bills by the second and stops the server when nobody is using it:
+
+```bash
+pip install modal
+modal setup
+modal deploy modal_app.py
+```
+
+The last command prints the address. After five quiet minutes the server goes to sleep, and the next visitor waits while it starts again. All visitors share one server with four CPU cores, which keeps the cost predictable. Set a workspace budget in Modal as well, because a public site can be kept awake by anyone.
+
+GitHub does the same after every push to `main` that passes the tests, using the secrets `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`. It then asks the live site a question to check that it works.
+
+Any host that runs a Docker container also works:
 
 ```bash
 docker build -t vqa .
@@ -165,6 +177,7 @@ python -m vqa.evaluate scenes/questions.json
 
 ```
 app.py               web server: pages, uploads, streaming answers
+modal_app.py         puts the website online with Modal
 web/                 the website: plain HTML, CSS and JavaScript, no build step
 vqa_demo.py          command line
 vqa/
@@ -176,6 +189,7 @@ vqa/
   evaluate.py        measuring accuracy
   scenes.py          drawing test scenes with known answers
 tools/record_demo.py records the answers shown on the start page
+tools/check_live.py  asks the live site a question
 training/            fine-tuning: data, training, choosing the strength, testing
 adapters/            the result of the fine-tuning
 sample_images/       three photos and 12 questions

@@ -19,3 +19,22 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: ruff check . && ruff format --check .
       - run: pytest
+
+  # Puts every tested version of main online. Needs a Modal token in the repository's secrets.
+  deploy:
+    needs: test
+    if: github.repository == 'chinmayy13/VQA' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: deploy
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "modal~=1.7"
+      - run: modal deploy modal_app.py
+      - name: Ask the live site a question
+        run: python tools/check_live.py
