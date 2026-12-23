@@ -7,15 +7,9 @@ on:
     branches: [gh-pages]
 permissions:
   actions: read
-  pages: write
-  id-token: write
 jobs:
-  publish:
+  fetch:
     runs-on: ubuntu-latest
-    concurrency: pages
-    environment:
-      name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
     steps:
       - name: Find the newest tested site
         id: built
@@ -36,5 +30,18 @@ jobs:
           name: github-pages
           path: built/artifact.tar
           retention-days: 1
+
+  publish:
+    needs: fetch
+    runs-on: ubuntu-latest
+    concurrency: pages
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
       - uses: actions/deploy-pages@v4
         id: pages
