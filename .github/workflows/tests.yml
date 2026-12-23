@@ -20,7 +20,7 @@ jobs:
       - run: ruff check . && ruff format --check .
       - run: pytest
 
-  # The version of the site that needs no server: built, tried in a browser, and put on Pages.
+  # The version of the site that needs no server: built, tried in a browser, and stored for publishing.
   site:
     needs: test
     if: github.event_name == 'push'
@@ -44,18 +44,16 @@ jobs:
         if: github.ref == 'refs/heads/main'
         with:
           path: public/VQA
+          retention-days: 30
 
-  deploy:
+  # GitHub lets only the gh-pages branch publish this site, so the workflow on that branch does it.
+  publish:
     needs: site
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    concurrency: pages
     permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
+      actions: write
     steps:
-      - uses: actions/deploy-pages@v4
-        id: pages
+      - run: gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref gh-pages -f run="$GITHUB_RUN_ID"
+        env:
+          GH_TOKEN: ${{ github.token }}

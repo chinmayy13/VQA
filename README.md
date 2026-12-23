@@ -88,7 +88,7 @@ vqa.heatmap(image, "is there a spoon?").overlay.save("spoon.png")
 
 There are two ways, and both use the same pages.
 
-**Without a server.** The model runs in the visitor's browser, so any static host will do, and photos never leave the visitor's device. After every push to `main` that passes the tests, GitHub builds this version, asks it a question in a real browser, and publishes it on GitHub Pages. To allow that, choose "GitHub Actions" as the source in the repository's Pages settings. To build it yourself:
+**Without a server.** The model runs in the visitor's browser, so any static host will do, and photos never leave the visitor's device. After every push to `main` that passes the tests, GitHub builds this version, asks it a question in a real browser, and publishes it at https://chinmayy13.github.io/VQA/. The `publish` workflow on the `gh-pages` branch does the last step, because GitHub lets only that branch publish this site. To build it yourself:
 
 ```bash
 pip install -r requirements-site.txt
