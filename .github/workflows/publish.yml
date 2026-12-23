@@ -1,8 +1,11 @@
-# Puts the newest site that was built and tested on main online.
+# Puts a site that was built and tested on main online.
 # It runs on the gh-pages branch, the one that is allowed to publish to GitHub Pages.
 name: publish
 on:
   workflow_dispatch:
+    inputs:
+      run:
+        description: Number of the tests run on main whose site to publish. Empty means the newest.
   push:
     branches: [gh-pages]
 permissions:
@@ -11,12 +14,20 @@ jobs:
   fetch:
     runs-on: ubuntu-latest
     steps:
-      - name: Find the newest tested site
+      - name: Find the tested site
         id: built
         env:
           GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ inputs.run }}
         run: |
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=github-pages&per_page=100" --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main" and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].workflow_run.id // empty')
+          if [ -n "$WANTED" ]; then
+            case "$WANTED" in *[!0-9]*) echo "::error::Not a run number: $WANTED"; exit 1 ;; esac
+            from_main=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$WANTED" --jq '.head_branch == "main" and .head_repository.id == .repository.id')
+            if [ "$from_main" != true ]; then echo "::error::Run $WANTED is not a run on main."; exit 1; fi
+            run=$WANTED
+          else
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=github-pages&per_page=100" --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_branch == "main" and .workflow_run.head_repository_id == .workflow_run.repository_id)][0].workflow_run.id // empty')
+          fi
           if [ -z "$run" ]; then echo "::error::No stored site from main. Push to main to build one."; exit 1; fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
