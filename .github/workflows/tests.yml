@@ -19,3 +19,43 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: ruff check . && ruff format --check .
       - run: pytest
+
+  # The version of the site that needs no server: built, tried in a browser, and put on Pages.
+  site:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -r requirements-site.txt
+      - run: python tools/build_site.py public/VQA
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Ask the finished site a question
+        run: |
+          python -m http.server 8000 --directory public 2> /dev/null &
+          node tools/check_site.cjs http://localhost:8000/VQA/
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: public/VQA
+
+  deploy:
+    needs: site
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: pages
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: pages

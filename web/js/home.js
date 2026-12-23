@@ -95,7 +95,7 @@ function setupStickers(openSample) {
 
   const show = (index) => {
     const sample = SAMPLES[index];
-    image.src = `/samples/${sample.file}`;
+    image.src = `samples/${sample.file}`;
     image.alt = sample.alt;
     area.replaceChildren(...sample.asks.map((text, n) => sticker(sample, text, n)));
     wait = 0;
@@ -171,7 +171,7 @@ function setupCover(tests) {
     stop();
     test = tests[index];
     tried = new Set();
-    $("img", shot).src = `/samples/${test.photo}`;
+    $("img", shot).src = `samples/${test.photo}`;
     $("img", shot).alt = SAMPLES.find((s) => s.file === test.photo).alt;
     for (const node of map.children) node.className = "";
     put(0, 0);
@@ -322,7 +322,7 @@ export async function setupHome(openSample) {
       };
       button.onpointerleave = () => (button.style.transform = "");
     }
-  const recorded = await (await fetch("/recorded.json")).json();
+  const recorded = await (await fetch("recorded.json")).json();
   setupCover(recorded.covers);
   setupVerdicts(recorded.verdicts);
 }

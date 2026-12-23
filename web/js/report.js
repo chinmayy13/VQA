@@ -1,4 +1,5 @@
 // A single HTML file with the photos inside it, so it can be sent to someone as is.
+import { photoFile } from "./api.js";
 import { el } from "./dom.js";
 import { explain, label } from "./entry.js";
 
@@ -8,8 +9,7 @@ section{border-top:1px solid #dcdee3;padding:16px 0}h2{font-size:1rem;font-weigh
 .a{font-size:1.6rem;font-weight:750;margin:2px 0}p{margin:4px 0}small{color:#5f6470}`;
 
 async function inline(photo) {
-  const reply = await fetch(`/api/photos/${photo.id}`);
-  const blob = reply.ok ? await reply.blob() : photo.blob;
+  const blob = await photoFile(photo);
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);

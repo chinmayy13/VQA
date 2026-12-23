@@ -1,4 +1,5 @@
 // One photo in the workspace, with the evidence drawn on top of it.
+import { photoFile } from "./api.js";
 import { el } from "./dom.js";
 import { say } from "./ring.js";
 
@@ -24,9 +25,9 @@ export class Frame {
     this.base = el("img", { className: "base", alt: "The photo you are asking about" });
     this.lit = el("img", { className: "lit", alt: "" });
     // The browser may not know a format that the server can read, such as HEIC.
-    this.base.onerror = () => {
+    this.base.onerror = async () => {
       this.base.onerror = null;
-      this.base.src = this.lit.src = `/api/photos/${photo.id}`;
+      this.base.src = this.lit.src = URL.createObjectURL(await photoFile(photo));
     };
     this.base.src = this.lit.src = photo.src;
     this.numbers = el("div", { className: "numbers" });
@@ -99,6 +100,13 @@ export class Frame {
     for (const drop of drops) this.write(this.tested++, drop);
     const now = performance.now();
     const row = this.tested / GRID;
+    if (drops.length < GRID) {
+      // Slow computers report each square, so the cover can show the real one.
+      clearInterval(this.timer);
+      if (row < GRID) putCover(this.cover, Math.floor(row), this.tested % GRID);
+      this.caption.textContent = `Covering one area at a time: ${this.tested} of ${GRID * GRID}`;
+      return;
+    }
     if (row < GRID) this.sweep(row, now - this.rowStarted);
     this.rowStarted = now;
   }

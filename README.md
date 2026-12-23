@@ -86,7 +86,27 @@ vqa.heatmap(image, "is there a spoon?").overlay.save("spoon.png")
 
 ### Putting it online
 
-The model needs about 3 GB of memory and a running Python process, so static hosts such as GitHub Pages or Netlify cannot run it. Any host that runs a Docker container can:
+There are two ways, and both use the same pages.
+
+**Without a server.** The model runs in the visitor's browser, so any static host will do, and photos never leave the visitor's device. After every push to `main` that passes the tests, GitHub builds this version, asks it a question in a real browser, and publishes it on GitHub Pages. To allow that, choose "GitHub Actions" as the source in the repository's Pages settings. To build it yourself:
+
+```bash
+pip install -r requirements-site.txt
+python tools/build_site.py site
+python -m http.server --directory site
+```
+
+The first photo downloads the model, and the browser keeps it for later visits. There are two versions, because the small one is slow without a graphics card. Both were compared with the full model on 865 of the test questions described below:
+
+| Model | Runs on | Download | Right answers |
+|---|---|---|---|
+| Full, 32 bits per number | the server version | | 82.9% |
+| 8 bits | visitors' processors | 445 MB | 83.2% |
+| 4 bits | visitors' graphics cards | 272 MB | 82.2% |
+
+On a 4-core processor, an answer took about 2 seconds, the guess check 4 more, and finding the evidence nearly 2 minutes.
+
+**With a server.** Visitors download nothing, but the host needs about 3 GB of memory:
 
 ```bash
 docker build -t vqa .
@@ -166,6 +186,7 @@ python -m vqa.evaluate scenes/questions.json
 ```
 app.py               web server: pages, uploads, streaming answers
 web/                 the website: plain HTML, CSS and JavaScript, no build step
+web/js/local/        the model and the guess check in JavaScript, for that version
 vqa_demo.py          command line
 vqa/
   backend.py         the only file that uses BLIP
@@ -176,6 +197,8 @@ vqa/
   evaluate.py        measuring accuracy
   scenes.py          drawing test scenes with known answers
 tools/record_demo.py records the answers shown on the start page
+tools/build_site.py  builds the version without a server
+tools/check_site.cjs asks that version a question in a browser
 training/            fine-tuning: data, training, choosing the strength, testing
 adapters/            the result of the fine-tuning
 sample_images/       three photos and 12 questions
@@ -190,10 +213,10 @@ To use a different model, write a class with the three methods in `backend.py` (
 - About one count in four is wrong on real photos, usually by one.
 - The verdict thresholds in `engine.py` are rules of thumb. The confidence is the model's own probability and is not calibrated.
 - Answers are a few words long, and questions should be in English.
-- Finding the evidence runs the model 49 times. That took about 30 seconds on a 4-core CPU.
-- The website has no login and no limit per visitor. It runs one model call at a time, and turns people away when eight requests are already waiting.
+- Finding the evidence runs the model 49 times. On a 4-core CPU, that took about 30 seconds with a server and nearly 2 minutes in a browser.
+- With a server, the website has no login and no limit per visitor. It runs one model call at a time, and turns people away when eight requests are already waiting.
 - Only your own computer can open the website unless you pass `--host 0.0.0.0`. Links to private networks are refused.
-- Photos stay in memory for up to an hour and are never written to disk.
+- With a server, photos stay in its memory for up to an hour and are never written to disk.
 
 ## Ideas for next steps
 

@@ -29,33 +29,47 @@ let sessions = 0;
 
 /* Model status */
 
-let busy = false;
+let loading = "Waiting for the model to load"; // shown on answers until the model is ready
 let markReady;
 const ready = new Promise((resolve) => (markReady = resolve));
 
-function showStatus(long, short, state) {
-  $("span", ui.status).textContent = long;
+/** `state` is "busy", "failed", or empty for a plain note. Without a note, nothing is shown. */
+function showStatus(note, short, state) {
+  $("span", ui.status).textContent = note;
   $("#room-status").textContent = short;
   delete ui.status.dataset.busy;
   delete ui.status.dataset.failed;
   if (state) ui.status.dataset[state] = "";
-  ui.status.hidden = !state; // nothing to say once the model is ready
-  busy = state === "busy";
+  ui.status.hidden = !note;
 }
 
+function showLoading(text) {
+  if (text === loading) return;
+  loading = text;
+  for (const entry of entries) for (const reply of entry.replies) if (!reply.answer) reply.wait(text);
+}
+
+/** The version that runs in the browser sends its own notes. */
 async function watchStatus() {
   try {
     const now = await status();
-    if (now.error) return showStatus("The model could not be loaded. See the terminal.", "Model failed", "failed");
     if (now.ready) {
-      showStatus("Model ready", "Model ready");
+      loading = null;
+      showStatus("", "Model ready");
       return markReady();
     }
-    showStatus("The model is still loading. The cover test below already works.", "Model loading", "busy");
+    if (now.error) {
+      const note = now.note ?? "The model could not be loaded. The server log says why.";
+      showStatus(note, "Model failed", "failed");
+      showLoading(note);
+    } else if (now.note) {
+      showStatus(now.note, now.progress ?? "", now.progress && "busy");
+      if (now.progress) showLoading(now.progress);
+    } else showStatus("The model is still loading. The cover test below already works.", "Model loading", "busy");
   } catch {
     showStatus("Waiting for the server", "Waiting for the server", "busy");
   }
-  setTimeout(watchStatus, 1500);
+  setTimeout(watchStatus, 700);
 }
 
 /* Messages, with an optional way back */
@@ -112,7 +126,7 @@ addEventListener("popstate", () => {
   const room = Boolean(history.state?.room && photos.length);
   if (room !== inRoom()) go(room ? "room" : "home");
 });
-if (location.hash === "#photo") history.replaceState(null, "", "/");
+if (location.hash === "#photo") history.replaceState(null, "", location.pathname);
 
 ui.resume.onclick = () => enterRoom();
 ui.brand.onclick = (event) => {
@@ -214,10 +228,8 @@ async function addLink(event) {
   const button = $("button", ui.link);
   button.disabled = true;
   try {
-    const saved = await openLink(ui.url.value.trim());
-    // Keep a copy, so that the photo can be sent again if the server forgets it.
-    const blob = await (await fetch(`/api/photos/${saved.photo}`)).blob();
-    await place({ ...saved, id: saved.photo, blob, src: URL.createObjectURL(blob) });
+    const { photo: id, blob, ...size } = await openLink(ui.url.value.trim());
+    await place({ ...size, id, blob, src: URL.createObjectURL(blob) });
     ui.url.value = "";
   } catch (error) {
     toast(error.message);
@@ -231,7 +243,7 @@ async function openSample(sample, question) {
   if (opening) return;
   opening = true;
   try {
-    const blob = await (await fetch(`/samples/${sample.file}`)).blob();
+    const blob = await (await fetch(`samples/${sample.file}`)).blob();
     await addBlob(blob, sample.asks.filter((q) => q !== question));
     if (question) ask(question);
   } catch (error) {
@@ -293,7 +305,7 @@ async function ask(question) {
 
 async function fill(reply) {
   const mine = session;
-  if (busy) reply.wait("Waiting for the model to load");
+  if (loading) reply.wait(loading);
   await ready;
   if (mine !== session) return;
   if (!reply.answer) reply.wait("Looking at the photo");
@@ -325,7 +337,7 @@ async function examine() {
   const control = (examining = new AbortController());
   ui.examine.textContent = "Stop asking";
   try {
-    if (busy) toast("The questions start when the model is loaded.");
+    if (loading) toast("The questions start when the model is loaded.");
     await ready;
     for (const photo of [...photos]) {
       for await (const event of request("examine", photo, {}, control.signal)) {

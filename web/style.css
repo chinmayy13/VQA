@@ -1,8 +1,8 @@
 /* Same family as chinmayy13.github.io: soft gray ground, white surfaces with hairlines, one
    blue, a large friendly grotesque. The one dark object on the page is the cover test. */
-@font-face { font-family: Bricolage; src: url("/fonts/bricolage-grotesque.woff2") format("woff2"); font-weight: 400 800; font-display: swap; }
-@font-face { font-family: Geist; src: url("/fonts/geist.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
-@font-face { font-family: "Geist Mono"; src: url("/fonts/geist-mono.woff2") format("woff2"); font-weight: 400 600; font-display: swap; }
+@font-face { font-family: Bricolage; src: url("fonts/bricolage-grotesque.woff2") format("woff2"); font-weight: 400 800; font-display: swap; }
+@font-face { font-family: Geist; src: url("fonts/geist.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("fonts/geist-mono.woff2") format("woff2"); font-weight: 400 600; font-display: swap; }
 
 :root {
   color-scheme: light;
@@ -94,6 +94,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 #sections a.on { color: var(--bg); }
 #sections .ind { top: 0; height: 100%; }
 .room-name { padding-inline: 8px; font: 700 18px/1 var(--head); letter-spacing: -.03em; }
+[data-runs-on="server"] [data-for="browser"], [data-runs-on="browser"] [data-for="server"] { display: none; }
 .status { color: var(--mute); }
 #status { display: flex; align-items: center; gap: 10px; margin-top: 18px; font-size: 15px; }
 .why:empty { display: none; }
@@ -108,6 +109,7 @@ kbd { font: 500 12px/1 var(--mono); padding: 4px 6px; border-radius: 6px; backgr
 .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #1fa35a; }
 [data-busy] .dot { background: #e59a00; animation: pulse 1.2s infinite alternate; }
 [data-failed] .dot { background: var(--red); }
+#status:not([data-busy], [data-failed]) .dot { display: none; }
 @keyframes pulse { to { opacity: .25; } }
 h1 { font-size: clamp(44px, 6.3vw, 86px); line-height: .94; letter-spacing: -.05em; }
 .lede { margin-top: clamp(18px, 2vw, 26px); max-width: 38ch; font-size: clamp(19px, 1.7vw, 23px); line-height: 1.34; letter-spacing: -.012em; color: var(--mute); }

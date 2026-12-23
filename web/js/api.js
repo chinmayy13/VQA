@@ -11,7 +11,7 @@ async function send(path, options) {
     reply = await fetch(path, options);
   } catch (error) {
     if (error.name === "AbortError") throw error;
-    throw new ApiError("The server is not answering. Is app.py still running?", 0);
+    throw new ApiError("The server is not answering. Try again in a moment.", 0);
   }
   if (reply.ok) return reply;
   const detail = await reply.json().then((body) => body.detail, () => null);
@@ -27,16 +27,27 @@ const json = (body) => ({
   body: JSON.stringify(body),
 });
 
-export const status = () => send("/api/status").then((r) => r.json());
+export const status = () => send("api/status").then((r) => r.json());
 
 export const upload = (blob) =>
-  send("/api/photos", {
+  send("api/photos", {
     method: "POST",
     headers: { "Content-Type": "application/octet-stream" },
     body: blob,
   }).then((r) => r.json());
 
-export const openLink = (url) => send("/api/photos/from-url", json({ url })).then((r) => r.json());
+/** The server fetches the photo. The page keeps a copy, in case the server forgets it. */
+export async function openLink(url) {
+  const saved = await send("api/photos/from-url", json({ url })).then((r) => r.json());
+  return { ...saved, blob: await photoFile({ id: saved.photo }) };
+}
+
+/** The photo as the server has it: a JPEG, whatever the original was. */
+export const photoFile = (photo) =>
+  send(`api/photos/${photo.id}`).then(
+    (r) => r.blob(),
+    (error) => photo.blob ?? Promise.reject(error),
+  );
 
 /** Read a reply line by line, handing over each JSON object as soon as it arrives. */
 async function* lines(path, body, signal) {
@@ -56,16 +67,33 @@ async function* lines(path, body, signal) {
   }
 }
 
+async function modelLoaded(signal) {
+  for (;;) {
+    signal?.throwIfAborted();
+    const now = await status();
+    if (now.ready || now.error) return;
+    await new Promise((resume) => setTimeout(resume, 1500));
+  }
+}
+
 /**
- * The server forgets photos after an hour or a restart. When that happens, send the photo
- * again and repeat the request, so that the visitor never notices.
+ * The server forgets photos after an hour or a restart, and loads the model again after a
+ * restart. Send the photo again or wait for the model, then repeat the request, so that the
+ * visitor never notices. Each is tried once.
  */
 export async function* request(action, photo, body = {}, signal) {
-  try {
-    yield* lines(`/api/${action}`, { ...body, photo: photo.id }, signal);
-  } catch (error) {
-    if (error.status !== 404) throw error;
-    photo.id = (await upload(photo.blob)).photo;
-    yield* lines(`/api/${action}`, { ...body, photo: photo.id }, signal);
+  const repairs = {
+    404: async () => (photo.id = (await upload(photo.blob)).photo),
+    503: () => modelLoaded(signal),
+  };
+  for (;;) {
+    try {
+      return yield* lines(`api/${action}`, { ...body, photo: photo.id }, signal);
+    } catch (error) {
+      const repair = repairs[error.status];
+      if (!repair) throw error;
+      delete repairs[error.status];
+      await repair();
+    }
   }
 }
