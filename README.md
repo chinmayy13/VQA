@@ -2,6 +2,8 @@
 
 **Eyewitness** is a website where you ask questions about a photo. It answers, then tells you whether the answer came from the photo or was a guess.
 
+**Live demo:** [chinmayy13.github.io/VQA](https://chinmayy13.github.io/VQA/). The model runs in your browser, so the first photo downloads it once (272 MB with a graphics card, 445 MB without) and your photos stay on your device.
+
 It runs on BLIP (Bootstrapping Language-Image Pre-training), a vision-language transformer, with a fine-tuned adapter that makes it better at counting and at telling whether something is in the photo.
 
 ![The start page, with questions that can be dragged onto a photo](docs/start.jpg)
