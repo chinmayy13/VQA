@@ -1,4 +1,4 @@
-"""Fine-tune BLIP on counting and on saying "no" when an object is missing.
+"""Fine-tune BLIP on counting and on telling whether an object is in the picture.
 
     python -m training.finetune prepare     download data and encode the images
     python -m training.finetune train       train the adapter
@@ -8,9 +8,8 @@
 Only small LoRA adapters in the text layers are trained, about 2.4 million numbers
 next to BLIP's 361 million.
 
-Training on counting alone makes the model forget other things: in a first attempt,
-general questions fell from 78% to 69%. So on general questions it is trained to keep
-giving the same answers as the original model.
+In a first attempt, general questions fell from 78% to 69% on the validation questions.
+So on those the model is now trained to keep giving the original model's answers.
 """
 
 from __future__ import annotations
@@ -198,7 +197,7 @@ def tune() -> None:
     config_file.write_text(json.dumps(config, indent=2) + "\n")
     print(f"Using strength {best[1]}")
 
-    # Half precision halves the file. Scores move no more than between two identical runs.
+    # Half precision halves the file. No test score moved by more than 0.3 points.
     weights = ADAPTER / "adapter_model.safetensors"
     save_file({k: v.half().contiguous() for k, v in load_file(weights).items()}, weights)
     weights.chmod(0o644)
@@ -234,7 +233,7 @@ def train(steps: int, rate: float, rank: int, check_every: int) -> None:
         wrapped.eval()
         result = score(trainee, data, held_out)
         wrapped.train()
-        # Every task counts the same, so a gain in one cannot hide a loss in another.
+        # Every task counts the same, however many questions it has.
         mean = average(result)
         tasks = {t: result[t]["accuracy"] for t in TASKS}
         print(f"step {step}: validation {mean:.3f} {tasks}", flush=True)

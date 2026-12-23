@@ -25,7 +25,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("-q", "--question", action="append", help="can be given several times")
     parser.add_argument("-c", "--check", action="store_true", help="test whether it is a guess")
     parser.add_argument("--compare", metavar="IMAGE", help="ask about a second image too")
-    parser.add_argument("--heatmap", type=Path, metavar="PNG", help="save what the answer used")
+    parser.add_argument("--heatmap", type=Path, metavar="PNG", help="save the evidence picture")
     parser.add_argument("--grid", type=int, default=7, help="heatmap detail, 2 to 16 (default 7)")
     parser.add_argument("--report", type=Path, metavar="HTML", help="save a report on the image")
     parser.add_argument("--top-k", type=int, default=3, help="answers to show (default 3)")

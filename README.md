@@ -2,22 +2,22 @@
 
 **Eyewitness** is a website where you ask questions about a photo. It answers, then tells you whether the answer came from the photo or was a guess.
 
-It runs on **BLIP** (Bootstrapping Language-Image Pre-training), a vision-language transformer, with a fine-tuned adapter that makes it better at counting and at saying "no" when something is not there.
+It runs on BLIP (Bootstrapping Language-Image Pre-training), a vision-language transformer, with a fine-tuned adapter that makes it better at counting and at telling whether something is in the photo.
 
 ![The website after answering a question, with a marker on the part of the photo that decided it](docs/app.jpg)
 
 ## The guess check
 
-VQA models often answer from habit. Shown a blank gray picture and asked "what is in the cup?", the model used here says "coffee". Shown the sample photo of a cup of coffee, it also says "coffee", so the answer alone does not tell you whether it looked.
+A VQA model can answer from habit. Shown a blank gray picture and asked "what is in the cup?", the model used here says "coffee". Shown the sample photo of a cup of coffee, it also says "coffee", so the answer alone does not tell you whether it looked.
 
 The guess check asks again in two ways:
 
-1. **Without the image.** The model gets a plain gray picture. If the same answer is still about as likely, the photo did not matter.
-2. **In other words.** "Is there a spoon?" becomes "can you see a spoon?". If the answer changes, it was not stable.
+1. Without the image: the model gets a plain gray picture. If the same answer is still about as likely, the photo did not matter.
+2. In other words: "is there a spoon?" becomes "can you see a spoon?", for example. If the answer changes, the verdict is "Not sure".
 
 | On the website | In the code | Meaning |
 |---|---|---|
-| Saw it | `grounded` | The image raised the answer's probability, and rewording did not change the answer |
+| Saw it | `grounded` | The image raised the answer's probability by at least 15 points, and rewording did not change the answer |
 | Not sure | `shaky` | Low confidence, or a different answer after rewording |
 | Guessing | `guess` | About as likely without the image |
 
@@ -27,10 +27,8 @@ The guess check asks again in two ways:
 - See which part of the photo decided an answer, with a numbered marker on it
 - Ask about two photos at once
 - Let the site ask the basic questions for you, with follow-ups based on earlier answers
-- Save everything as one HTML file
+- Save the photo, questions and answers as one HTML file
 - Use it on a phone, in light or dark mode, or from the keyboard (`/` jumps to the question box)
-- Use the same checks from the command line or Python
-- Fine-tune the model and measure the result with the included scripts
 
 ## Quick start
 
@@ -93,19 +91,23 @@ docker run -p 7860:7860 -v vqa-models:/models vqa
 
 ## Fine-tuning
 
-The original model had two weak spots: it miscounted, and it said "yes" to things that were not there. The adapter in `adapters/` was trained on both. These scores are from photos that were not used for training:
+On 20 drawn scenes, the original model got 1 of 20 counts right and said "yes" to 7 of 20 shapes that were not there. The adapter in `adapters/` was trained on counting and on whether something is there. These scores are from pictures that were not used for training:
 
 | Kind of question | Questions | Original | Fine-tuned |
 |---|---:|---:|---:|
 | Counting in photos (TallyQA) | 572 | 69.9% | 74.0% |
 | Counting, off by one allowed | 572 | 91.4% | 93.2% |
 | Is an object there? (POPE) | 1,000 | 85.9% | 87.7% |
+| POPE, object is there | 417 | 81.5% | 84.7% |
+| POPE, object is missing | 583 | 89.0% | 89.9% |
 | General questions (VQAv2) | 400 | 77.2% | 78.2% |
 | Drawn shapes | 231 | 66.7% | 94.8% |
 
-The gains on real photos are modest. The large one is on drawings, which look nothing like the photos BLIP was trained on. The general score matters because training on two skills can damage the others; it rose by one point here and fell by about one point on the validation questions (77.2% to 76.3%), so read it as "about the same". BLIP was itself trained on VQAv2, so its general scores are higher than they would be on new questions.
+The gains on real photos are modest. The large one is on drawn shapes, and the training included other drawings made by the same script.
 
-How it was done:
+General questions were tested because training on two skills can damage the others. They stayed about the same: up one point here, down about one point on the validation questions (77.2% to 76.3%). BLIP was itself trained on VQAv2, so expect lower general scores on new questions.
+
+Training setup:
 
 - Only LoRA adapters in the text layers are trained: 2.4 million numbers next to 361 million, in a 4.7 MB file.
 - The image encoder is frozen, so each photo is encoded once. Training then took about 45 minutes on a 4-core CPU.
@@ -184,7 +186,8 @@ To use a different model, write a class with the three methods in `backend.py` (
 - The verdict thresholds in `engine.py` are rules of thumb. The confidence is the model's own probability and is not calibrated.
 - Answers are a few words long, and questions should be in English.
 - Finding the evidence runs the model 49 times. That took about 30 seconds on a 4-core CPU.
-- The website has no login and no limit per visitor. It runs one model call at a time, and turns people away when eight requests are already waiting. It listens only on your own computer unless you pass `--host 0.0.0.0`, and it refuses links to private networks.
+- The website has no login and no limit per visitor. It runs one model call at a time, and turns people away when eight requests are already waiting.
+- Only your own computer can open the website unless you pass `--host 0.0.0.0`. Links to private networks are refused.
 - Photos stay in memory for up to an hour and are never written to disk.
 
 ## Ideas for next steps

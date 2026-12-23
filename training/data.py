@@ -1,7 +1,7 @@
-"""Collect questions about counting and missing objects, and encode their images once.
+"""Collect questions about counting and object presence, and encode their images once.
 
-The image encoder stays frozen during training, so its output can be computed a single
-time and reused. That is what makes training possible on a laptop CPU.
+The image encoder stays frozen during training, so its output is computed once and
+reused. Training then takes about 45 minutes on a 4-core CPU.
 """
 
 from __future__ import annotations
